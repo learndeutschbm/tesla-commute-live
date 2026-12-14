@@ -84,6 +84,8 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
       <input type="number" id="homeWalk" min="0" max="60" inputmode="numeric"></label>
     <label class="f"><span data-t="shift">My shift starts at</span>
       <input type="time" id="shift"><small data-t="shiftHelp">Leave empty to turn the shift planner off.</small></label>
+    <label class="f"><span data-t="shiftEnd">My shift ends at</span>
+      <input type="time" id="shiftEnd"><small data-t="shiftEndHelp">Shows the M2 and trains home after your shift.</small></label>
     <label class="f"><span data-t="early">Be at my stop this early (min)</span>
       <input type="number" id="early" min="0" max="60" inputmode="numeric"></label>
     <label class="f"><span data-t="myStop">My stop in the factory</span>
@@ -119,6 +121,7 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 </style>
 <div id="banner" class="wrap"></div>
 <div id="plan" class="wrap"></div>
+<div id="homeplan" class="wrap"></div>
 
 <style>
 .tabs{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;border-bottom:1px solid var(--rule)}
@@ -130,6 +133,22 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
   <button type="button" role="tab" data-tab="best" aria-selected="false" data-t="tabBest">Other ways</button>
   <button type="button" role="tab" data-tab="s" aria-selected="false" data-t="tabS">S3 via Erkner</button>
 </nav>
+<style>
+.whenbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--rule)}
+.whenbar select,.whenbar input{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--card);color:var(--ink);padding:0 10px}
+.whenbar button{min-height:44px;padding:0 14px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+.whenbar button.ghost{background:none;color:var(--ink)}
+.chip{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:10px;padding:8px 12px;margin-top:12px;font-weight:600}
+.chip button,.more2 button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.more2{display:flex;gap:8px;justify-content:center;margin:8px 0 4px}
+</style>
+<div class="whenbar wrap" id="whenbar">
+  <select id="whenMode" aria-label="Depart or arrive"><option value="dep" data-t="departAt">Depart at</option><option value="arr" data-t="arriveBy">Arrive by</option></select>
+  <input type="time" id="whenTime" aria-label="Time">
+  <select id="whenDay" aria-label="Day"><option value="0" data-t="today">Today</option><option value="1" data-t="tomorrowO">Tomorrow</option></select>
+  <button type="button" id="whenGo" data-t="showTrains">Show trains</button>
+  <button type="button" id="whenNow" class="ghost" data-t="nowBtn">Now</button>
+</div>
 
 <style>
 #mapBox{position:relative}
@@ -276,6 +295,9 @@ const TXT = {
   iosHint: ['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.', 'Auf dem iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.', 'iPhone-ൽ: Safari-യിൽ Share ബട്ടൺ അമർത്തി “Add to Home Screen” തിരഞ്ഞെടുക്കുക.'],
   lang: ['Language', 'Sprache', 'ഭാഷ'], homeStop: ['Home stop', 'Heimat-Haltestelle', 'വീട്ടിനടുത്തുള്ള സ്റ്റോപ്പ്'], find: ['Find', 'Suchen', 'തിരയുക'],
   homeWalk: ['Walk from home to the stop (min)', 'Fußweg von zu Hause zur Haltestelle (Min.)', 'വീട്ടിൽ നിന്ന് സ്റ്റോപ്പിലേക്കുള്ള നടത്തം (മിനിറ്റ്)'],
+  shiftEnd: ['My shift ends at', 'Meine Schicht endet um', 'എന്റെ ഷിഫ്റ്റ് തീരുന്നത്'], shiftEndHelp: ['Shows the M2 and trains home after your shift.', 'Zeigt M2 und Züge nach Hause nach der Schicht.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2-ഉം വീട്ടിലേക്കുള്ള ട്രെയിനുകളും കാണിക്കും.'],
+  departAt: ['Depart at', 'Abfahrt um', 'പുറപ്പെടുന്നത്'], arriveBy: ['Arrive by', 'Ankunft bis', 'എത്തേണ്ടത്'], today: ['Today', 'Heute', 'ഇന്ന്'], tomorrowO: ['Tomorrow', 'Morgen', 'നാളെ'],
+  showTrains: ['Show trains', 'Züge zeigen', 'ട്രെയിനുകൾ കാണിക്കുക'], nowBtn: ['Now', 'Jetzt', 'ഇപ്പോൾ'],
   shift: ['My shift starts at', 'Meine Schicht beginnt um', 'എന്റെ ഷിഫ്റ്റ് തുടങ്ങുന്നത്'], shiftHelp: ['Leave empty to turn the shift planner off.', 'Leer lassen, um den Schichtplaner auszuschalten.', 'ഷിഫ്റ്റ് പ്ലാനർ ഓഫാക്കാൻ ശൂന്യമായി വിടുക.'],
   early: ['Be at my stop this early (min)', 'So früh an meiner Haltestelle sein (Min.)', 'എത്ര നേരത്തെ സ്റ്റോപ്പിൽ എത്തണം (മിനിറ്റ്)'], myStop: ['My stop in the factory', 'Meine Haltestelle im Werk', 'ഫാക്ടറിയിലെ എന്റെ സ്റ്റോപ്പ്'],
   alerts: ['Leave-now alerts', 'Losgeh-Alarm', 'പുറപ്പെടൽ അലേർട്ടുകൾ'], alertsHelp: ["Buzz 10 min before and when it's time to leave, and if my train is disrupted", 'Vibrieren 10 Min. vorher und wenn ich los muss, und bei Störungen meines Zugs', 'പുറപ്പെടുന്നതിന് 10 മിനിറ്റ് മുമ്പും പുറപ്പെടേണ്ട സമയത്തും ട്രെയിനിന് തടസ്സമുണ്ടെങ്കിലും വൈബ്രേറ്റ് ചെയ്യുക'],
@@ -307,7 +329,7 @@ const PLACES = {
 const TABS = {
   re:   {via: null, dest: 'fang', board: 'fang', keep: /^(RE|RB)/i, shuttle: true},
   best: {via: null, board: null, keep: null},
-  s:    {via: 'erk', board: 'erk', keep: /^S\s?\d/i}
+  s:    {via: 'erk', board: 'erk', keep: /^S\s?\d/i, noRegional: true}
 };
 const BBOX = {north: 52.54, south: 52.37, west: 13.43, east: 13.87};
 const REFRESH_MS = 30000;
@@ -326,13 +348,14 @@ const store = {
   json: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
 };
 
-const st = {tab: 're', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false, plan: null, backup: null};
+const st = {tab: 're', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false, plan: null, backup: null, when: null, home: null};
 st.reversed = store.get('tc-rev') === '1';
 st.tab = TABS[store.get('tc-tab')] ? store.get('tc-tab') : 're';
 const cfg = {
   home: store.json('tc-home', null),           // {id, name, lat, lon} or null = Ostkreuz
   homeWalk: +store.get('tc-homewalk', '0') || 0,
   shift: store.get('tc-shift', ''),            // "06:00" or ''
+  shiftEnd: store.get('tc-shiftend', ''),      // "14:30" or ''
   early: +store.get('tc-early', '10') || 0,
   alerts: store.get('tc-alerts') === '1'
 };
@@ -385,7 +408,10 @@ function journeysURL(base, e, extra = '') {
 
 async function loadJourneys(base) {
   const S = await resolve(base);
-  const data = await getJSON(journeysURL(base, ends(S)));
+  const tab = TABS[st.tab];
+  let extra = st.when ? `&${st.when.mode === 'arr' ? 'arrival' : 'departure'}=${enc(new Date(st.when.ms).toISOString())}` : '';
+  if (tab.noRegional && base.includes('vbb')) extra += '&regional=false&express=false';
+  const data = await getJSON(journeysURL(base, ends(S), extra));
   let js = data.journeys || [];
   const keep = TABS[st.tab].keep;
   if (keep) {
@@ -562,13 +588,20 @@ function stopsHtml(trip, leg) {
   }).join('') + '</ol>';
 }
 
+function whenChip() {
+  if (!st.when) return '';
+  const d = new Date(st.when.ms), tomorrow = d.getDate() !== new Date().getDate();
+  return `<div class="chip"><span>${st.when.mode === 'arr' ? L('Arriving by', 'Ankunft bis', 'എത്തേണ്ടത്') : L('Departing from', 'Abfahrt ab', 'പുറപ്പെടുന്നത്')} ${clock(st.when.ms)}${tomorrow ? ` · ${L('tomorrow', 'morgen')}` : ''}</span><button type="button" data-now="1">${L('Back to now', 'Zurück zu jetzt', 'ഇപ്പോഴത്തേതിലേക്ക്')}</button></div>`;
+}
+const moreBtns = () => `<div class="more2"><button type="button" data-earlier="1">← ${L('Earlier', 'Früher', 'നേരത്തെ')}</button><button type="button" data-later="1">${L('Later', 'Später', 'പിന്നീട്')} →</button></div>`;
+
 function render() {
   const list = $('list');
   if (!st.items.length) {
-    list.innerHTML = `<p class="empty">${L('No connections found for the next hours. Late at night trains and buses run rarely — try again later.', 'Keine Verbindungen in den nächsten Stunden. Nachts fahren Züge und Busse selten – später erneut versuchen.')}</p>`;
+    list.innerHTML = whenChip() + `<p class="empty">${L('No connections found for the next hours. Late at night trains and buses run rarely — try again later.', 'Keine Verbindungen in den nächsten Stunden. Nachts fahren Züge und Busse selten – später erneut versuchen.')}</p>` + moreBtns();
     return;
   }
-  list.innerHTML = st.items.map(({j, trip, leg}, idx) => {
+  list.innerHTML = whenChip() + moreBtns().replace(/<button type="button" data-later[^]*?<\/button>/, '') + st.items.map(({j, trip, leg}, idx) => {
     const legs = j.legs;
     const real = legs.filter(l => !l.walking);
     const first = legs[0], last = legs[legs.length - 1];
@@ -590,7 +623,7 @@ function render() {
       <div class="btns">${tid ? `<button type="button" data-map="${idx}">${L('Show on map', 'Auf Karte')}</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? L('Hide stops', 'Halte ausblenden') : L('All stops', 'Alle Halte')}</button>` : ''}<button type="button" data-share="${idx}">${L('Share my trip', 'Fahrt teilen')}</button></div>
       ${tid && st.open.has(tid) ? stopsHtml(trip, leg) : ''}
     </article>`;
-  }).join('');
+  }).join('') + moreBtns().replace(/<button type="button" data-earlier[^]*?<\/button>/, '');
 }
 
 /* ================= Tesla shuttle M2 (reference timetable, editable) ================= */
@@ -752,6 +785,39 @@ function optionsHtml(p) {
   }).join('') + '</div>';
 }
 
+function shiftEndTime() {
+  if (!/^\d\d:\d\d$/.test(cfg.shiftEnd)) return null;
+  const [h, m] = cfg.shiftEnd.split(':').map(Number), d = new Date();
+  let ms = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
+  if (ms < Date.now() - 3 * 3600000) ms += 86400000; // long past: show the next one
+  return ms;
+}
+async function buildHome(base, S) {
+  const endMs = shiftEndTime();
+  if (!endMs) return null;
+  // first M2 that passes my stop after the shift ends, then back to Tesla North by the station
+  const tr = m2Trips().find(x => myLast(x).t >= endMs + 2 * 60000);
+  const ready = tr ? tr.stops[tr.stops.length - 1].t + WALK_MIN * 60000 : endMs + 20 * 60000;
+  const e = ends(S, 're', true);
+  let js = [];
+  try { js = (await getJSON(journeysURL(base, e, `&departure=${enc(new Date(ready).toISOString())}`).replace('results=6', 'results=4'))).journeys || []; } catch (err) { return {endMs, tr, ready, error: true}; }
+  const re = js.filter(j => j.legs.some(l => !l.walking && l.line && /^(RE|RB)/i.test(l.line.name || '')));
+  return {endMs, tr, ready, opts: (re.length ? re : js).filter(j => jDep(j) >= ready - 60000).slice(0, 3)};
+}
+function renderHome() {
+  const box = $('homeplan'), h = st.home;
+  if (!h) { box.innerHTML = ''; return; }
+  const day = new Date(h.endMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : '';
+  const m2 = h.tr ? `<li>${M2TAG}<span><b>${clock(myLast(h.tr).t)}</b> ${esc(myStop)}<small>→ ${clock(h.tr.stops[h.tr.stops.length - 1].t)} Tesla North · ${REF()}</small></span></li>`
+    : `<li>${M2TAG}<span>${L('No M2 saved for after your shift — add the afternoon times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
+  const opts = h.error ? `<p>${L('Could not load trains home. Trying again soon.', 'Züge nach Hause nicht ladbar. Neuer Versuch gleich.', 'വീട്ടിലേക്കുള്ള ട്രെയിനുകൾ ലോഡ് ചെയ്യാനായില്ല. ഉടൻ വീണ്ടും ശ്രമിക്കും.')}</p>`
+    : (h.opts || []).map((j, k) => { const leg = jMainLeg(j); const walk = st.fromMe ? 0 : cfg.homeWalk; return `<div class="opt${k === 0 ? ' me' : ''}"><div><b>${k === 0 ? L('Next train home', 'Nächster Zug nach Hause', 'വീട്ടിലേക്കുള്ള അടുത്ത ട്രെയിൻ') : L('Or later', 'Oder später', 'അല്ലെങ്കിൽ പിന്നീട്')}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} ${esc(j.legs[0].origin && j.legs[0].origin.name)}
+      <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small></div></div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
+  box.innerHTML = `<div class="plancard"><div class="k">${L('After your shift', 'Nach der Schicht', 'ഷിഫ്റ്റിന് ശേഷം')} · ${L('ends', 'Ende', 'തീരുന്നത്')} ${clock(h.endMs)}${day}</div>
+    <div class="big" style="font-size:30px">${L('Home by', 'Zu Hause um', 'വീട്ടിൽ എത്തുന്നത്')} ${h.opts && h.opts[0] ? clock(jArr(h.opts[0]) + (st.fromMe ? 0 : cfg.homeWalk) * 60000) : '–'}</div>
+    <ol>${m2}</ol><div class="opts">${opts}</div></div>`;
+}
+
 function renderPlan() {
   const box = $('plan');
   const p = st.plan;
@@ -783,7 +849,7 @@ function renderPlan() {
 async function checkDisruption(base, S) {
   // watch the planned trip if there is one, otherwise the next RE1 in the list
   let j = st.plan && st.plan.j, why = '';
-  if (!j && st.tab === 're' && !st.reversed) j = (st.items.find(x => jDep(x.j) > Date.now() - 60000) || {}).j;
+  if (!j && st.tab === 're' && !st.reversed && !st.when) j = (st.items.find(x => jDep(x.j) > Date.now() - 60000) || {}).j;
   if (!j) { st.backup = null; return; }
   const cancelled = jCancelled(j), d = jDelayMin(j);
   if (cancelled) why = L('is cancelled', 'fällt aus');
@@ -952,17 +1018,17 @@ async function refresh() {
   for (const base of BASES) {
     try {
       const {js, S} = await loadJourneys(base);
-      const items = await Promise.all(js.slice(0, 5).map(async (j, i) => {
+      const items = await Promise.all(js.slice(0, 6).map(async (j, i) => {
         const leg = jMainLeg(j);
         const trip = leg && leg.tripId && i < 4 ? await loadTrip(base, leg.tripId) : null;
         return {j, trip, leg};
       }));
-      const [board, radar, plan] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S)]);
-      st.items = items; st.base = base; st.plan = plan;
+      const [board, radar, plan, home] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S), buildHome(base, S)]);
+      st.items = items; st.base = base; st.plan = plan; st.home = home;
       await checkDisruption(base, S);
       const firstSel = !st.sel || !items.some(x => x.leg && x.leg.tripId === st.sel);
       if (firstSel) st.sel = (items.find(x => x.trip) || {}).leg?.tripId || null;
-      render(); renderBoard(board); renderShuttle(); renderPlan(); renderBanner();
+      render(); renderBoard(board); renderShuttle(); renderPlan(); renderHome(); renderBanner();
       drawKeys(S); drawRadar(radar); drawSelected(firstSel || st.fitted !== st.sel); st.fitted = st.sel; drawMe();
       setNames(S); checkAlerts();
       $('status').textContent = `${L('Updated', 'Aktualisiert')} ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
@@ -995,6 +1061,7 @@ function fillSettings() {
   $('lang').value = lang;
   $('homeWalk').value = cfg.homeWalk;
   $('shift').value = cfg.shift;
+  $('shiftEnd').value = cfg.shiftEnd;
   $('early').value = cfg.early;
   $('alerts').checked = cfg.alerts;
   $('myStop').innerHTML = [...new Set(M2_STOPS.slice(1, -1).map(x => x[0]))].map(n => `<option>${esc(n)}</option>`).join('');
@@ -1008,9 +1075,10 @@ function openSettings(show) {
 }
 $('setBtn').addEventListener('click', () => openSettings($('settings').hidden));
 $('setClose').addEventListener('click', () => { openSettings(false); refresh(); });
-$('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderBanner(); setNames(stops[st.base]); });
+$('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); setNames(stops[st.base]); });
 $('homeWalk').addEventListener('change', e => { cfg.homeWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-homewalk', String(cfg.homeWalk)); });
 $('shift').addEventListener('change', e => { cfg.shift = e.target.value || ''; store.set('tc-shift', cfg.shift || null); });
+$('shiftEnd').addEventListener('change', e => { cfg.shiftEnd = e.target.value || ''; store.set('tc-shiftend', cfg.shiftEnd || null); });
 $('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-early', String(cfg.early)); });
 $('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });
 $('alerts').addEventListener('change', async e => {
@@ -1044,6 +1112,23 @@ $('homeFind').addEventListener('click', async () => {
 $('homeQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('homeFind').click(); } });
 
 /* ================= events ================= */
+function setWhen(w) {
+  st.when = w; st.sel = null; $('list').innerHTML = '';
+  if (!w) { $('whenTime').value = ''; }
+  refresh();
+}
+$('whenGo').addEventListener('click', () => {
+  const v = $('whenTime').value;
+  if (!/^\d\d:\d\d$/.test(v)) { $('whenTime').focus(); toast(L('Pick a time first', 'Erst eine Uhrzeit wählen', 'ആദ്യം സമയം തിരഞ്ഞെടുക്കുക')); return; }
+  const [h, m] = v.split(':').map(Number), d = new Date();
+  setWhen({mode: $('whenMode').value, ms: new Date(d.getFullYear(), d.getMonth(), d.getDate() + (+$('whenDay').value), h, m).getTime()});
+});
+$('whenNow').addEventListener('click', () => setWhen(null));
+$('list').addEventListener('click', e => {
+  if (e.target.closest('[data-now]')) return setWhen(null);
+  if (e.target.closest('[data-later]')) { const last = st.items[st.items.length - 1]; return setWhen({mode: 'dep', ms: last ? jDep(last.j) + 60000 : (st.when ? st.when.ms : Date.now()) + 3600000}); }
+  if (e.target.closest('[data-earlier]')) { const first = st.items[0]; return setWhen({mode: 'arr', ms: first ? jArr(first.j) - 60000 : (st.when ? st.when.ms : Date.now()) - 3600000}); }
+});
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
 $('swap').addEventListener('click', () => {
   st.reversed = !st.reversed; st.sel = null;

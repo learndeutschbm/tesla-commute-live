@@ -219,14 +219,16 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
   <div id="list"></div>
   <section id="altSec" hidden><h2 id="altTitle">S3 alternative</h2><p class="sub" id="altSub"></p><div id="alt"></div></section>
   <section id="shutSec" hidden>
-    <h2 data-t="m2Title">Tesla shuttle M2 from Tesla North</h2>
-    <p class="sub" data-t="m2Sub">Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.</p>
+    <h2 id="shutTitle">Tesla shuttle buses</h2>
+    <p class="sub" id="shutSub"></p>
     <p class="sub" id="m2Mine"></p>
     <div id="shutNow"></div>
     <div id="shutList"></div>
     <details class="edit"><summary data-t="editTimes">Edit times</summary>
-      <p class="sub" data-t="editHelp">M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.</p>
-      <textarea id="shutTimes" rows="3"></textarea>
+      <p class="sub" id="ttHelp"></p>
+      <label class="f"><span>Tesla North → Drive Unit</span><textarea id="ttWork" rows="6"></textarea></label>
+      <label class="f"><span>Drive Unit → Tesla North</span><textarea id="ttHome" rows="6"></textarea></label>
+      <label class="f"><span id="m2LoopLbl">M2 loop departures from Tesla North (used for other factory stops)</span><textarea id="shutTimes" rows="2"></textarea></label>
       <div class="btns"><button type="button" id="shutSave" data-t="saveTimes">Save times</button><button type="button" id="shutReset" data-t="resetTimes">Reset to reference</button></div>
       <p class="sub" id="shutMsg"></p>
     </details>
@@ -654,51 +656,159 @@ function render() {
   }).join('') + moreBtns().replace(/<button type="button" data-earlier[^]*?<\/button>/, '');
 }
 
-/* ================= Tesla shuttle M2 (reference timetable, editable) ================= */
+/* ================= Tesla shuttle buses (reference timetables, editable) ================= */
+// From the Tesla bus app, Dec 2026. "HH:MM HH:MM LINE note" per line. Times may change.
+const TT_WORK_DEFAULT = `05:15 05:25 M2
+05:25 05:42 M3
+05:48 05:59 M2
+05:48 06:05 M3 walk from GA East
+05:51 06:22 M1+Remondis change at Stamping South
+05:54 06:11 M3
+05:58 06:22 M1+Remondis change at Stamping South
+06:00 06:13 M2
+06:10 06:22 M1+Remondis change at Stamping South
+06:13 06:29 M3
+06:27 06:37 M2
+06:29 06:46 M3
+12:46 13:06 M3 walk from Flexi Village
+13:20 13:30 M2
+13:20 13:40 M3 walk from Flexi Village
+13:30 13:40 M2
+13:40 14:22 M1+Remondis change at BiW
+13:42 14:02 M3 walk from Flexi Village
+13:50 14:00 M2
+13:56 14:22 M1+Remondis change at Stamping South
+14:08 14:22 M1+Remondis change at Stamping South
+14:15 14:25 M2
+14:21 14:39 M3 walk from Flexi Village
+14:30 14:40 M2
+14:44 14:54 M2
+20:30 20:40 M2
+20:44 20:54 M2
+20:50 21:07 M3
+21:03 21:13 M2
+21:04 21:19 M3
+21:22 21:30 M2
+21:22 21:42 M3 walk from Flexi Village
+21:40 22:22 M1+Remondis change at BiW
+21:44 21:54 M2
+21:44 22:10 M3 walk from Flexi Village
+21:50 22:00 M2
+21:57 22:22 M1+Remondis change at Stamping South
+22:02 22:18 M3
+22:10 22:22 M1+Remondis change at Stamping South
+22:12 22:22 M2
+22:22 22:32 M2
+22:33 22:49 M3+Remondis walk from GA East
+22:48 22:58 M2`;
+const TT_HOME_DEFAULT = `06:13 06:30 M2
+06:29 06:39 M3
+06:37 06:54 M2
+06:46 06:56 M3
+06:55 07:12 M2
+07:02 07:12 M3
+07:13 07:27 M2
+07:17 07:27 M3
+07:30 07:44 M2
+14:05 14:15 M3
+14:10 14:20 M3
+14:25 14:42 M2
+14:40 14:56 M2
+14:45 14:55 M3
+14:51 15:01 M3
+14:54 15:08 M2
+15:20 15:30 M3
+15:33 15:49 M2 walk to GA East first
+15:36 15:46 M3
+15:55 16:09 M2
+21:39 21:49 M3
+21:54 22:11 M2
+22:00 22:17 M2
+22:06 22:26 Remondis+M1 change at BiW
+22:07 22:17 M3
+22:18 22:28 M3
+22:22 22:36 M2
+22:32 22:48 M2
+22:46 22:56 M3
+22:58 23:12 M2`;
+const TT_STOP = 'Drive Unit';
 const M2_DEFAULT = '05:15 05:48 06:00 06:27 06:45';
-// minutes after leaving Fangschleuse, Tesla North (from the M2 timetable, may be off by a minute)
+// M2 loop, minutes after leaving Tesla North; used for factory stops without their own timetable
 const M2_STOPS = [['Fangschleuse, Tesla North', 0], ['Stamping North', 7], ['Paint North', 8], ['Paint East', 10], ['Drive Unit', 13], ['GA East', 14], ['Cell', 16], ['NPI North', 18], ['Trailer Yard', 20], ['Paint North', 23], ['Stamping North', 24], ['Fangschleuse, Tesla North', 30]];
 const WALK_MIN = 3; // assumed walk between the platform and the Tesla bus stop
 let m2Times = store.get('tc-m2', M2_DEFAULT), myStop = store.get('tc-mystop', 'Drive Unit');
+let ttWork = store.get('tc-tt-work', TT_WORK_DEFAULT), ttHome = store.get('tc-tt-home', TT_HOME_DEFAULT);
 const parseTimes = txt => [...new Set((txt.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g) || []).map(x => x.replace('.', ':').padStart(5, '0')))].sort();
+// "05:15 05:25 M2 note" lines -> rows
+const parseTT = txt => txt.split(/\n/).map(x => x.trim().match(/^(\d{1,2})[:.](\d\d)\s+(\d{1,2})[:.](\d\d)\s+(\S+)\s*(.*)$/)).filter(Boolean)
+  .map(m => ({d: [+m[1], +m[2]], a: [+m[3], +m[4]], line: m[5], note: m[6] || ''}));
+const fmtTT = rows => rows.map(r => `${String(r.d[0]).padStart(2, '0')}:${String(r.d[1]).padStart(2, '0')} ${String(r.a[0]).padStart(2, '0')}:${String(r.a[1]).padStart(2, '0')} ${r.line}${r.note ? ' ' + r.note : ''}`).join('\n');
+const dayMs = (day, h, m) => { const b = new Date(); return new Date(b.getFullYear(), b.getMonth(), b.getDate() + day, h, m).getTime(); };
+
 function m2Trips() {
-  const out = [], base = new Date();
+  const out = [];
   for (const day of [-1, 0, 1, 2]) for (const hm of parseTimes(m2Times)) {
-    const [h, m] = hm.split(':').map(Number);
-    const t0 = new Date(base.getFullYear(), base.getMonth(), base.getDate() + day, h, m).getTime();
+    const [h, m] = hm.split(':').map(Number), t0 = dayMs(day, h, m);
     out.push({hm, t0, stops: M2_STOPS.map(([name, off]) => ({name, t: t0 + off * 60000}))});
   }
   return out.sort((a, b) => a.t0 - b.t0);
 }
 const myFirst = tr => tr.stops.find((x, i) => i > 0 && x.name === myStop) || tr.stops[1];
 const myLast = tr => [...tr.stops].reverse().find((x, i) => i > 0 && x.name === myStop) || tr.stops[tr.stops.length - 2];
-function m2Now() {
-  const now = Date.now();
-  const tr = m2Trips().find(x => x.t0 <= now && now <= x.stops[x.stops.length - 1].t);
-  if (!tr) return null;
-  let i = 0; while (i < tr.stops.length - 1 && tr.stops[i + 1].t <= now) i++;
-  return {tr, i, next: tr.stops[i + 1]};
+const hasTT = () => myStop === TT_STOP;
+
+// connections between Tesla North and my stop: {dep, arr, line, note}
+function conns(dir) {
+  const out = [];
+  if (hasTT()) {
+    const rows = parseTT(dir === 'work' ? ttWork : ttHome);
+    for (const day of [-1, 0, 1, 2]) for (const r of rows) {
+      const dep = dayMs(day, ...r.d); let arr = dayMs(day, ...r.a); if (arr < dep) arr += 86400000;
+      out.push({dep, arr, line: r.line, note: r.note});
+    }
+  } else {
+    for (const tr of m2Trips()) out.push(dir === 'work' ? {dep: tr.t0, arr: myFirst(tr).t, line: 'M2', note: ''} : {dep: myLast(tr).t, arr: tr.stops[tr.stops.length - 1].t, line: 'M2', note: ''});
+  }
+  return out.sort((a, b) => a.dep - b.dep);
 }
-const m2After = ms => m2Trips().find(x => x.t0 >= ms + WALK_MIN * 60000);
-const M2TAG = '<span class="ln" style="background:#111418">M2</span>';
+// best bus after reaching Tesla North at time ms: the one that gets me to my stop first
+function busAfter(ms) {
+  const ready = ms + WALK_MIN * 60000;
+  const c = conns('work').filter(x => x.dep >= ready && x.dep <= ready + 120 * 60000);
+  return c.sort((a, b) => a.arr - b.arr || a.dep - b.dep)[0] || null;
+}
+// latest bus that still gets me to my stop by `target`
+const busBy = target => conns('work').filter(x => x.arr <= target && x.dep > Date.now() - 60 * 60000).sort((a, b) => a.dep - b.dep).pop() || null;
+// first bus home from my stop after `ms`, by earliest arrival at Tesla North
+function busHomeAfter(ms) {
+  const c = conns('home').filter(x => x.dep >= ms && x.dep <= ms + 120 * 60000);
+  return c.sort((a, b) => a.arr - b.arr || a.dep - b.dep)[0] || null;
+}
+// latest bus home that reaches Tesla North in time for a train at `need`
+const busHomeBy = need => conns('home').filter(x => x.arr <= need).sort((a, b) => a.dep - b.dep).pop() || null;
+function busNow() {
+  const now = Date.now();
+  return conns(st.reversed ? 'home' : 'work').find(x => x.dep <= now && now <= x.arr) || null;
+}
+const busColor = line => /^M1/i.test(line) ? '#0a5cff' : /^M3/i.test(line) ? '#008d4f' : /^Remondis/i.test(line) ? '#6b7280' : '#111418';
+const busTag = line => `<span class="ln" style="background:${busColor(line)}">${esc(line.replace('+', ' + '))}</span>`;
+const M2TAG = busTag('M2');
 const REF = () => L('reference times, may change', 'Referenzzeiten, können sich ändern');
+const noteTxt = c => c && c.note ? ` · ${esc(c.note)}` : '';
 
 function shuttleRow(where, j) {
   if (!TABS[st.tab].shuttle || !j) return '';
   if (where === 'after' && !st.reversed) {
-    const tr = m2After(jArr(j));
-    if (!tr) return `<li class="shut">${M2TAG}<span><b>Tesla shuttle M2</b><small>${L('No M2 in your saved times after this train.', 'Kein M2 in deinen gespeicherten Zeiten nach diesem Zug.')}</small></span></li>`;
-    const me = myFirst(tr);
-    return `<li class="shut">${M2TAG}<span><b>${clock(tr.t0)}</b> Tesla shuttle M2 ${L('from', 'ab')} Tesla North · ${dur(jArr(j), tr.t0)} ${L('to wait', 'Wartezeit')}
-      <small>→ <b>${clock(me.t)}</b> ${esc(me.name)} · ${dur(tr.t0, me.t)} ${L('ride', 'Fahrt')} · ${REF()}</small></span></li>`;
+    const c = busAfter(jArr(j));
+    if (!c) return `<li class="shut">${M2TAG}<span><b>${L('Tesla shuttle', 'Tesla-Shuttle', 'Tesla ഷട്ടിൽ')}</b><small>${L('No shuttle in your saved times after this train.', 'Kein Shuttle in deinen gespeicherten Zeiten nach diesem Zug.', 'ഈ ട്രെയിനിന് ശേഷം സേവ് ചെയ്ത സമയങ്ങളിൽ ഷട്ടിൽ ഇല്ല.')}</small></span></li>`;
+    return `<li class="shut">${busTag(c.line)}<span><b>${clock(c.dep)}</b> ${L('from', 'ab')} Tesla North · ${dur(jArr(j), c.dep)} ${L('to wait', 'Wartezeit')}
+      <small>→ <b>${clock(c.arr)}</b> ${esc(myStop)} · ${dur(c.dep, c.arr)} ${L('ride', 'Fahrt')}${noteTxt(c)} · ${REF()}</small></span></li>`;
   }
   if (where === 'before' && st.reversed) {
-    const need = jDep(j) - WALK_MIN * 60000;
-    const tr = m2Trips().filter(x => x.stops[x.stops.length - 1].t <= need).pop();
-    if (!tr) return '';
-    const me = myLast(tr), end = tr.stops[tr.stops.length - 1];
-    return `<li class="shut">${M2TAG}<span><b>${clock(me.t)}</b> Tesla shuttle M2 ${L('from', 'ab')} ${esc(me.name)}
-      <small>→ <b>${clock(end.t)}</b> Tesla North, ${L('then walk to the platform', 'dann zum Bahnsteig')} · ${REF()}</small></span></li>`;
+    const c = busHomeBy(jDep(j) - WALK_MIN * 60000);
+    if (!c) return '';
+    return `<li class="shut">${busTag(c.line)}<span><b>${clock(c.dep)}</b> ${L('from', 'ab')} ${esc(myStop)}
+      <small>→ <b>${clock(c.arr)}</b> Tesla North, ${L('then walk to the platform', 'dann zum Bahnsteig')}${noteTxt(c)} · ${REF()}</small></span></li>`;
   }
   return '';
 }
@@ -707,16 +817,20 @@ function renderShuttle() {
   const sec = $('shutSec');
   sec.hidden = !TABS[st.tab].shuttle;
   if (sec.hidden) return;
-  if (!$('shutTimes').value) $('shutTimes').value = parseTimes(m2Times).join(' ');
+  if (!$('ttWork').value) { $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = parseTimes(m2Times).join(' '); }
+  $('shutTitle').textContent = st.reversed ? `${L('Tesla shuttle buses', 'Tesla-Shuttlebusse', 'Tesla ഷട്ടിൽ ബസുകൾ')}: ${myStop} → Tesla North` : `${L('Tesla shuttle buses', 'Tesla-Shuttlebusse', 'Tesla ഷട്ടിൽ ബസുകൾ')}: Tesla North → ${myStop}`;
+  $('shutSub').textContent = hasTT() ? L('Reference times from the Tesla bus app (M1, M2, M3, Remondis). They may change, so update them under “Edit times”. Saved on this phone only.', 'Referenzzeiten aus der Tesla-Bus-App (M1, M2, M3, Remondis). Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Nur auf diesem Handy gespeichert.', 'Tesla ബസ് ആപ്പിൽ നിന്നുള്ള റഫറൻസ് സമയങ്ങൾ (M1, M2, M3, Remondis). ഇവ മാറാം, “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ പുതുക്കുക. ഈ ഫോണിൽ മാത്രം സേവ് ചെയ്യും.')
+    : L('Estimated from the M2 loop timetable. Only Drive Unit has its own full timetable so far.', 'Aus dem M2-Rundkurs geschätzt. Bisher hat nur Drive Unit einen eigenen Fahrplan.', 'M2 ലൂപ്പ് ടൈംടേബിളിൽ നിന്ന് കണക്കാക്കിയത്. ഇപ്പോൾ Drive Unit-ന് മാത്രമേ പൂർണ്ണ ടൈംടേബിൾ ഉള്ളൂ.');
+  $('ttHelp').textContent = L('One bus per line: departure, arrival, line, then an optional note — e.g. “05:48 05:59 M2”.', 'Ein Bus pro Zeile: Abfahrt, Ankunft, Linie, optional eine Notiz – z. B. „05:48 05:59 M2“.', 'ഓരോ വരിയിലും ഒരു ബസ്: പുറപ്പെടൽ, എത്തൽ, ലൈൻ, വേണമെങ്കിൽ കുറിപ്പ് — ഉദാ. “05:48 05:59 M2”.');
   $('m2Mine').textContent = `${L('Your stop', 'Deine Haltestelle')}: ${myStop} (${L('change it in Settings', 'in den Einstellungen änderbar')})`;
-  const n = m2Now();
-  $('shutNow').innerHTML = n ? `<div class="pos">M2 (${clock(n.tr.t0)}) ${n.i === 0 && Date.now() < n.tr.stops[1].t - 60000 ? L('is leaving Tesla North', 'fährt ab Tesla North') : `${L(`is between ${esc(n.tr.stops[n.i].name)} and ${esc(n.next.name)}`, `ist zwischen ${esc(n.tr.stops[n.i].name)} und ${esc(n.next.name)}`, `${esc(n.tr.stops[n.i].name)}-നും ${esc(n.next.name)}-നും ഇടയിൽ`)}`}<small>${L('Next stop', 'Nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)} · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
+  const n = busNow();
+  $('shutNow').innerHTML = n ? `<div class="pos">${esc(n.line)} ${clock(n.dep)} ${L('is on its way', 'ist unterwegs', 'യാത്രയിലാണ്')} → ${esc(st.reversed ? 'Tesla North' : myStop)}<small>${L('Arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(n.arr)} (${clock(n.arr)}) · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
   const now = Date.now();
-  const up = m2Trips().filter(x => x.t0 >= now - 60000).slice(0, 5);
-  $('shutList').innerHTML = up.length ? up.map(tr => { const me = st.reversed ? myLast(tr) : myFirst(tr); return `<div class="dep">
-      <span class="tm">${clock(tr.t0)}</span>${M2TAG}
-      <span>${st.reversed ? `${L('From', 'Ab')} ${esc(me.name)} <b>${clock(me.t)}</b> → Tesla North ${clock(tr.stops[tr.stops.length - 1].t)}` : `${esc(me.name)} <b>${clock(me.t)}</b>`}</span>
-      <span class="badge b-none">${inTxt(tr.t0)}</span></div>`; }).join('') : `<p class="empty">${L('No more M2 times saved.', 'Keine weiteren M2-Zeiten gespeichert.')}</p>`;
+  const up = conns(st.reversed ? 'home' : 'work').filter(x => x.dep >= now - 60000).slice(0, 8);
+  $('shutList').innerHTML = up.length ? up.map(c => `<div class="dep">
+      <span class="tm">${clock(c.dep)}</span>${busTag(c.line)}
+      <span>→ <b>${clock(c.arr)}</b> ${esc(st.reversed ? 'Tesla North' : myStop)} · ${dur(c.dep, c.arr)}${c.note ? `<small style="display:block;color:var(--mute);font-size:14px">${esc(c.note)}</small>` : ''}</span>
+      <span class="badge b-none">${inTxt(c.dep)}</span></div>`).join('') : `<p class="empty">${L('No more shuttle times saved for today.', 'Heute keine weiteren Shuttlezeiten gespeichert.', 'ഇന്ന് കൂടുതൽ ഷട്ടിൽ സമയങ്ങൾ സേവ് ചെയ്തിട്ടില്ല.')}</p>`;
 }
 
 function renderBoard(b) {
@@ -744,8 +858,8 @@ function shiftTime() {
 const jKey = j => { const l = jMainLeg(j); return l ? `${l.line ? l.line.name : ''}|${l.plannedDeparture}` : String(jDep(j)); };
 // what one train option means for the shift: which M2 it catches, when I'm at my stop, how early or late
 function optionInfo(o, shiftMs) {
-  const tr = m2After(jArr(o));
-  const at = tr ? myFirst(tr).t : NaN;
+  const tr = busAfter(jArr(o));
+  const at = tr ? tr.arr : NaN;
   return {j: o, key: jKey(o), tr, at, spare: Math.round((shiftMs - at) / 60000), leaveBy: jDep(o) - (st.fromMe ? 0 : cfg.homeWalk) * 60000};
 }
 
@@ -753,9 +867,9 @@ async function buildPlan(base, S) {
   const shiftMs = shiftTime();
   if (!shiftMs || st.reversed) return null;
   const target = shiftMs - cfg.early * 60000;
-  // the latest M2 that still reaches my stop in time
-  const tr = m2Trips().filter(x => myFirst(x).t <= target && x.t0 > Date.now() - 60 * 60000).pop();
-  const needArr = tr ? tr.t0 - WALK_MIN * 60000 : target - 15 * 60000;
+  // the latest shuttle that still reaches my stop in time
+  const tr = busBy(target);
+  const needArr = tr ? tr.dep - WALK_MIN * 60000 : target - 15 * 60000;
   const e = ends(S, 're', false);
   const url = journeysURL(base, e, `&arrival=${enc(new Date(needArr).toISOString())}`).replace('results=6', 'results=4');
   let js = [];
@@ -788,11 +902,11 @@ async function buildPlan(base, S) {
   const options = around.map(o => optionInfo(o, shiftMs));
   const walkHome = st.fromMe ? 0 : cfg.homeWalk;
   const leaveBy = jDep(j) - walkHome * 60000;
-  const caught = m2After(jArr(j));
-  const missesBus = !pickedOn && (!caught || myFirst(caught).t > target); // live delay breaks the M2 connection
+  const caught = busAfter(jArr(j));
+  const missesBus = !pickedOn && (!caught || caught.arr > target); // live delay breaks the M2 connection
   const broken = jCancelled(j) || jDelayMin(j) >= DISRUPT_MIN || missesBus;
   const leg = jMainLeg(j);
-  return {shiftMs, tr: m2After(jArr(j)) || tr, needArr, j, leaveBy, broken, missesBus, earlier: earlier && !pickedOn, pickedOn, options, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
+  return {shiftMs, tr: busAfter(jArr(j)) || tr, needArr, j, leaveBy, broken, missesBus, earlier: earlier && !pickedOn, pickedOn, options, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
 }
 
 function optionsHtml(p) {
@@ -807,7 +921,7 @@ function optionsHtml(p) {
       : `<span class="bad">${L(`${-o.spare} min late`, `${-o.spare} Min. zu spät`, `${-o.spare} മിനിറ്റ് വൈകും`)}</span>`;
     return `<div class="opt${o.key === mine ? ' me' : ''}">
       <div><b>${esc(tag)}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(o.j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} → ${clock(jArr(o.j))}
-      <small>${o.tr ? `M2 ${clock(o.tr.t0)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}</small></div>
+      <small>${o.tr ? `${esc(o.tr.line)} ${clock(o.tr.dep)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}</small></div>
       ${o.key === mine && p.pickedOn ? `<button type="button" data-unpick="1">${L('Undo', 'Zurück', 'പഴയപടി')}</button>` : o.key === mine ? '' : `<button type="button" data-pick="${esc(o.key)}">${L("I'm on this train", 'Ich bin in diesem Zug', 'ഞാൻ ഈ ട്രെയിനിലാണ്')}</button>`}
     </div>`;
   }).join('') + '</div>';
@@ -824,8 +938,8 @@ async function buildHome(base, S) {
   const endMs = shiftEndTime();
   if (!endMs) return null;
   // first M2 that passes my stop after the shift ends, then back to Tesla North by the station
-  const tr = m2Trips().find(x => myLast(x).t >= endMs + 2 * 60000);
-  const ready = tr ? tr.stops[tr.stops.length - 1].t + WALK_MIN * 60000 : endMs + 20 * 60000;
+  const tr = busHomeAfter(endMs + 2 * 60000);
+  const ready = tr ? tr.arr + WALK_MIN * 60000 : endMs + 20 * 60000;
   const e = ends(S, 're', true);
   let js = [];
   try { js = (await getJSON(journeysURL(base, e, `&departure=${enc(new Date(ready).toISOString())}`).replace('results=6', 'results=4'))).journeys || []; } catch (err) { return {endMs, tr, ready, error: true}; }
@@ -836,8 +950,8 @@ function renderHome() {
   const box = $('homeplan'), h = st.home;
   if (!h) { box.innerHTML = ''; return; }
   const day = new Date(h.endMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : '';
-  const m2 = h.tr ? `<li>${M2TAG}<span><b>${clock(myLast(h.tr).t)}</b> ${esc(myStop)}<small>→ ${clock(h.tr.stops[h.tr.stops.length - 1].t)} Tesla North · ${REF()}</small></span></li>`
-    : `<li>${M2TAG}<span>${L('No M2 saved for after your shift — add the afternoon times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
+  const m2 = h.tr ? `<li>${busTag(h.tr.line)}<span><b>${clock(h.tr.dep)}</b> ${esc(myStop)}<small>→ ${clock(h.tr.arr)} Tesla North${noteTxt(h.tr)} · ${REF()}</small></span></li>`
+    : `<li>${M2TAG}<span>${L('No shuttle saved for after your shift — add the times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
   const opts = h.error ? `<p>${L('Could not load trains home. Trying again soon.', 'Züge nach Hause nicht ladbar. Neuer Versuch gleich.', 'വീട്ടിലേക്കുള്ള ട്രെയിനുകൾ ലോഡ് ചെയ്യാനായില്ല. ഉടൻ വീണ്ടും ശ്രമിക്കും.')}</p>`
     : (h.opts || []).map((j, k) => { const leg = jMainLeg(j); const walk = st.fromMe ? 0 : cfg.homeWalk; return `<div class="opt${k === 0 ? ' me' : ''}"><div><b>${k === 0 ? L('Next train home', 'Nächster Zug nach Hause', 'വീട്ടിലേക്കുള്ള അടുത്ത ട്രെയിൻ') : L('Or later', 'Oder später', 'അല്ലെങ്കിൽ പിന്നീട്')}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} ${esc(j.legs[0].origin && j.legs[0].origin.name)}
       <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small></div></div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
@@ -860,7 +974,7 @@ function renderPlan() {
     steps.push(`<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small></span></li>`);
   }
   let atStop = NaN;
-  if (tr) { const me = myFirst(tr); atStop = me.t; steps.push(`<li>${M2TAG}<span><b>${clock(tr.t0)}</b> Tesla North<small>→ ${clock(me.t)} ${esc(me.name)} · ${REF()}</small></span></li>`); }
+  if (tr) { atStop = tr.arr; steps.push(`<li>${busTag(tr.line)}<span><b>${clock(tr.dep)}</b> Tesla North<small>→ ${clock(tr.arr)} ${esc(myStop)}${noteTxt(tr)} · ${REF()}</small></span></li>`); }
   const spare = Math.round((p.shiftMs - atStop) / 60000);
   const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`, `ഷിഫ്റ്റിന് ${spare} മിനിറ്റ് മുമ്പ് നിങ്ങളുടെ സ്റ്റോപ്പിൽ`)}</span>`);
   box.innerHTML = `<div class="plancard">
@@ -941,7 +1055,7 @@ function shareText(j) {
   lines.push(L(`I'm taking the ${leg && leg.line ? leg.line.name : 'train'} at ${clock(jDep(j))} from ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `Ich nehme den ${leg && leg.line ? leg.line.name : 'Zug'} um ${clock(jDep(j))} ab ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `ഞാൻ ${j.legs[0].origin ? j.legs[0].origin.name : ''}-ൽ നിന്ന് ${clock(jDep(j))}-ന്റെ ${leg && leg.line ? leg.line.name : 'ട്രെയിൻ'}-ൽ പോകുന്നു`) + (jCancelled(j) ? L(' (cancelled!)', ' (fällt aus!)') : d > 0 ? L(` (+${d} min late)`, ` (+${d} Min. Verspätung)`, ` (+${d} മിനിറ്റ് വൈകി)`) : L(' (on time)', ' (pünktlich)')) + '.');
   const last = j.legs[j.legs.length - 1];
   lines.push(L(`Arriving ${last.destination ? last.destination.name : ''} at ${clock(jArr(j))}`, `Ankunft ${last.destination ? last.destination.name : ''} um ${clock(jArr(j))}`, `${clock(jArr(j))}-ന് ${last.destination ? last.destination.name : ''}-ൽ എത്തും`) + '.');
-  if (TABS[st.tab].shuttle && !st.reversed) { const tr = m2After(jArr(j)); if (tr) { const me = myFirst(tr); lines.push(L(`Then Tesla shuttle M2 at ${clock(tr.t0)}, at ${me.name} about ${clock(me.t)}.`, `Dann Tesla-Shuttle M2 um ${clock(tr.t0)}, an ${me.name} ca. ${clock(me.t)}.`, `പിന്നെ ${clock(tr.t0)}-ന് Tesla ഷട്ടിൽ M2, ഏകദേശം ${clock(me.t)}-ന് ${me.name}-ൽ.`)); } }
+  if (TABS[st.tab].shuttle && !st.reversed) { const tr = busAfter(jArr(j)); if (tr) { lines.push(L(`Then Tesla shuttle ${tr.line} at ${clock(tr.dep)}, at ${myStop} about ${clock(tr.arr)}.`, `Dann Tesla-Shuttle ${tr.line} um ${clock(tr.dep)}, an ${myStop} ca. ${clock(tr.arr)}.`, `പിന്നെ ${clock(tr.dep)}-ന് Tesla ഷട്ടിൽ ${tr.line}, ഏകദേശം ${clock(tr.arr)}-ന് ${myStop}-ൽ.`)); } }
   return lines.join(' ');
 }
 async function shareTrip(j) {
@@ -976,11 +1090,15 @@ function drawKeys(S) {
     LL().polyline([a, b], {color: '#111418', weight: 5, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
     LL().polyline([a, b], {color: '#fff', weight: 2, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
     LL().circleMarker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {radius: 1, opacity: 0, fillOpacity: 0})
-      .bindTooltip('Tesla shuttle M2', {permanent: true, direction: 'right', className: 'key near shut', offset: [6, 0]}).addTo(L_keys);
+      .bindTooltip('Tesla shuttle M1–M3', {permanent: true, direction: 'right', className: 'key near shut', offset: [6, 0]}).addTo(L_keys);
     LL().circleMarker(b, {radius: 9, color: '#fff', weight: 3, fillColor: '#e6261f', fillOpacity: 1})
       .bindTooltip('Tesla Gigafactory', {permanent: true, direction: 'bottom', className: 'key', offset: [0, 8]}).addTo(L_keys);
-    const n = m2Now();
-    if (n) LL().marker(n.i === 0 || (n.i === n.tr.stops.length - 2 && Date.now() > n.next.t - 120000) ? a : b, {icon: LL().divIcon({className: '', html: '<div class="trainpin" style="background:#111418">M2</div>', iconSize: [40, 26], iconAnchor: [20, 30]}), zIndexOffset: 900}).bindTooltip(`M2 ${clock(n.tr.t0)}: ${L('next', 'nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)}`).addTo(L_keys);
+    const n = busNow();
+    if (n) {
+      // place the bus along the dashed line by how far through its ride it is
+      const f = Math.min(1, Math.max(0, (Date.now() - n.dep) / (n.arr - n.dep))), g = st.reversed ? 1 - f : f;
+      LL().marker([a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g], {icon: LL().divIcon({className: '', html: `<div class="trainpin" style="background:${busColor(n.line)}">${esc(n.line.split('+')[0])}</div>`, iconSize: [40, 26], iconAnchor: [20, 30]}), zIndexOffset: 900}).bindTooltip(`${esc(n.line)} ${clock(n.dep)} → ${clock(n.arr)}`).addTo(L_keys);
+    }
   }
   const keys = [['erk', S.erk, PLACES.erk.label, true], ['fang', S.fang, PLACES.fang.label, true]];
   const home = cfg.home && cfg.home.lat ? cfg.home : S.osk;
@@ -1184,13 +1302,18 @@ $('plan').addEventListener('click', e => {
   if (e.target.closest('[data-unpick]')) { store.set('tc-pick', null); refresh(); }
 });
 $('shutSave').addEventListener('click', () => {
-  const list = parseTimes($('shutTimes').value);
-  if (!list.length) { $('shutMsg').textContent = L('No times found. Use HH:MM, for example 05:48.', 'Keine Zeiten gefunden. Format HH:MM, z. B. 05:48.'); return; }
-  m2Times = list.join(' '); $('shutTimes').value = m2Times; store.set('tc-m2', m2Times);
-  $('shutMsg').textContent = L(`Saved ${list.length} times.`, `${list.length} Zeiten gespeichert.`, `${list.length} സമയങ്ങൾ സേവ് ചെയ്തു.`); render(); renderShuttle(); refresh();
+  const w = parseTT($('ttWork').value), h = parseTT($('ttHome').value), loop = parseTimes($('shutTimes').value);
+  if (!w.length && !h.length && !loop.length) { $('shutMsg').textContent = L('No times found. Use “HH:MM HH:MM LINE”, for example 05:48 05:59 M2.', 'Keine Zeiten gefunden. Format „HH:MM HH:MM LINIE“, z. B. 05:48 05:59 M2.', 'സമയങ്ങൾ കണ്ടെത്തിയില്ല. “HH:MM HH:MM LINE” രൂപത്തിൽ നൽകുക, ഉദാ. 05:48 05:59 M2.'); return; }
+  const sortTT = rows => rows.sort((a, b) => a.d[0] * 60 + a.d[1] - b.d[0] * 60 - b.d[1]);
+  ttWork = fmtTT(sortTT(w)); ttHome = fmtTT(sortTT(h)); m2Times = loop.join(' ');
+  $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = m2Times;
+  store.set('tc-tt-work', ttWork); store.set('tc-tt-home', ttHome); store.set('tc-m2', m2Times);
+  $('shutMsg').textContent = L(`Saved ${w.length + h.length} buses.`, `${w.length + h.length} Busse gespeichert.`, `${w.length + h.length} ബസുകൾ സേവ് ചെയ്തു.`); render(); renderShuttle(); refresh();
 });
 $('shutReset').addEventListener('click', () => {
-  m2Times = M2_DEFAULT; $('shutTimes').value = parseTimes(m2Times).join(' '); store.set('tc-m2', null);
+  ttWork = TT_WORK_DEFAULT; ttHome = TT_HOME_DEFAULT; m2Times = M2_DEFAULT;
+  $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = parseTimes(m2Times).join(' ');
+  store.set('tc-tt-work', null); store.set('tc-tt-home', null); store.set('tc-m2', null);
   $('shutMsg').textContent = L('Back to the reference times.', 'Zurück zu den Referenzzeiten.'); render(); renderShuttle(); refresh();
 });
 

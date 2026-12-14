@@ -107,7 +107,11 @@ ol.stops li.past{color:var(--mute)}ol.stops li.past::after{background:var(--c,va
 ol.stops li.key{font-weight:800}
 ol.stops li.here::after{background:var(--blue);border-color:var(--blue);box-shadow:0 0 0 5px rgba(10,92,255,.25)}
 ol.stops li.gone{text-decoration:line-through;color:var(--mute)}
-.st{white-space:nowrap;font-variant-numeric:tabular-nums}
+.st{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:end}
+small.hop{display:block;color:var(--mute);font-size:13px;font-weight:400;text-decoration:none}
+.cd{font-size:14px;font-weight:700;color:var(--blue);margin-bottom:4px}
+.legs li.xfer{color:var(--mute);font-size:14px;padding:4px 0}
+.pos small+small{margin-top:2px}
 .empty{color:var(--mute);padding:20px 0}
 h2{font-size:22px;line-height:1.15;margin:28px 0 4px}
 .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
@@ -290,17 +294,28 @@ function delayBadge(sec, cancelled) {
   const m = Math.round(sec / 60);
   return m <= 0 ? '<span class="badge b-ok">On time</span>' : `<span class="badge ${m >= 5 ? 'b-bad' : 'b-late'}">+${m} min</span>`;
 }
+const minsTo = ms => Math.round((ms - Date.now()) / 60000);
+const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? 'now' : m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h ${m % 60} min`; };
+const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? `${Math.max(0, m)} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
 
-function legHtml(l) {
+function legHtml(l, k, legs) {
+  let wait = '';
+  if (!l.walking && k > 0) {
+    const prev = legs[k - 1];
+    const w = dur(t(prev.arrival || prev.plannedArrival), t(l.departure || l.plannedDeparture));
+    if (w) wait = `<li class="xfer"><span></span><span>Change at ${esc(l.origin && l.origin.name)} · <b>${w}</b> to wait</span></li>`;
+  }
   if (l.walking) {
     const m = Math.max(1, Math.round((t(l.arrival) - t(l.departure)) / 60000) || 1);
     return `<li><span class="ln" style="background:#6b7280">Walk</span><span>${m} min${l.distance ? ` · ${esc(l.distance)} m` : ''} to ${esc(l.destination && l.destination.name)}</span></li>`;
   }
   const pl = l.departurePlatform || l.plannedDeparturePlatform;
-  return `<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
+  const ride = dur(t(l.departure || l.plannedDeparture), t(l.arrival || l.plannedArrival));
+  const nst = Math.max(0, (l.stopovers || []).length - 2);
+  return `${wait}<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
     <b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${pl ? ` · Pl. ${esc(pl)}` : ''}${l.cancelled ? ' <span class="badge b-bad">Cancelled</span>' : ''}
-    <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · towards ${esc(l.direction)}</small></span></li>`;
+    <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · ${ride} ride${nst ? `, ${nst} stop${nst === 1 ? '' : 's'} between` : ''} · towards ${esc(l.direction)}</small></span></li>`;
 }
 
 function posText(trip, leg) {
@@ -309,12 +324,30 @@ function posText(trip, leg) {
   const p = position(s);
   if (!p) return '';
   const oi = s.findIndex(x => sameStop(x.stop, leg.origin));
+  const di = s.findIndex(x => sameStop(x.stop, leg.destination));
   const name = i => esc(s[i] && s[i].stop ? s[i].stop.name : '?');
-  const away = i => oi > i ? `<small>${oi - i} stop${oi - i === 1 ? '' : 's'} before ${name(oi)}</small>` : '';
   const ln = esc(leg.line ? leg.line.name : 'Train');
-  if (p.kind === 'before') return `${ln} hasn't started yet<small>Leaves ${name(p.i)} at ${fmt(s[p.i].departure || s[p.i].plannedDeparture)}</small>`;
-  if (p.kind === 'at') return `${ln} is now at ${name(p.i)}${away(p.i)}`;
-  if (p.kind === 'between') return `${ln} is between ${name(p.i)} and ${name(p.j)}${away(p.j)}`;
+  const nextIdx = from => { for (let i = from + 1; i < s.length; i++) if (!s[i].cancelled) return i; return -1; };
+  // the next stop the train will reach, how long that hop takes, and when it gets there
+  const nx = p.kind === 'between' ? p.j : p.kind === 'at' ? nextIdx(p.i) : p.kind === 'before' ? p.i : -1;
+  const lines = [];
+  if (nx >= 0 && p.kind !== 'before' && nx !== oi) {
+    const hop = dur(depT(s[p.i]), arrT(s[nx]));
+    lines.push(`Next stop ${name(nx)} ${inTxt(arrT(s[nx]))}${hop ? ` · ${hop} from ${name(p.i)}` : ''}`);
+  }
+  // "here" = the stop the train is at, or the next one it will reach
+  const here = p.kind === 'between' ? p.j : p.i;
+  const away = i => { const n = i - here + (p.kind === 'between' ? 1 : 0); return n > 0 ? ` · ${n} stop${n === 1 ? '' : 's'} away` : ''; };
+  if (oi >= 0 && oi >= here) {
+    lines.push(`Reaches ${name(oi)} (your station) ${inTxt(arrT(s[oi]))}${away(oi)}`);
+  }
+  if (di >= 0 && di >= here && p.kind !== 'done') {
+    lines.push(`Arrives at ${name(di)} ${inTxt(arrT(s[di]))} (${fmt(s[di].arrival || s[di].plannedArrival)})${away(di)}`);
+  }
+  const sub = lines.map(x => `<small>${x}</small>`).join('');
+  if (p.kind === 'before') return `${ln} hasn't started yet<small>Leaves ${name(p.i)} ${inTxt(depT(s[p.i]))} (${fmt(s[p.i].departure || s[p.i].plannedDeparture)})</small>${sub}`;
+  if (p.kind === 'at') return `${ln} is now at ${name(p.i)}${sub}`;
+  if (p.kind === 'between') return `${ln} is between ${name(p.i)} and ${name(p.j)}${sub}`;
   return `${ln} has reached ${name(p.i)}`;
 }
 
@@ -329,7 +362,14 @@ function stopsHtml(trip, leg) {
     if (p && p.kind === 'at' && i === p.i) c.push('here');
     if (i === oi || i === di) c.push('key');
     if (x.cancelled) c.push('gone');
-    return `<li class="${c.join(' ')}"><span>${esc(x.stop && x.stop.name)}</span><span class="st">${fmt(x.plannedDeparture || x.plannedArrival)}${late(x.departureDelay ?? x.arrivalDelay)}</span></li>`;
+    const info = [];
+    if (i > 0 && !x.cancelled) { const hop = dur(depT(s[i - 1]), arrT(x)); if (hop) info.push(`${hop} from ${esc(s[i - 1].stop && s[i - 1].stop.name)}`); }
+    const stay = Math.round((depT(x) - arrT(x)) / 60000);
+    if (stay >= 1 && i > 0 && i < s.length - 1) info.push(`stops ${stay} min`);
+    const pl = x.departurePlatform || x.arrivalPlatform || x.plannedDeparturePlatform || x.plannedArrivalPlatform;
+    if (pl) info.push(`Pl. ${esc(pl)}`);
+    const future = arrT(x) > Date.now() && !x.cancelled;
+    return `<li class="${c.join(' ')}"><span>${esc(x.stop && x.stop.name)}${info.length ? `<small class="hop">${info.join(' · ')}</small>` : ''}</span><span class="st">${fmt(x.plannedArrival || x.plannedDeparture)}${late(x.arrivalDelay ?? x.departureDelay)}${future ? `<small class="hop">${inTxt(arrT(x))}</small>` : ''}</span></li>`;
   }).join('') + '</ol>';
 }
 
@@ -352,6 +392,7 @@ function render() {
     const tid = leg && leg.tripId;
     const pos = leg ? posText(trip, leg) : '';
     return `<article class="card${cancelled ? ' cx' : ''}${tid && tid === st.sel ? ' sel' : ''}">
+      <div class="cd">${t(dep) > Date.now() ? `Leaves ${inTxt(t(dep))}` : 'Leaving now / left'}</div>
       <div class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(first.plannedDeparture)}</span>` : ''}${delayBadge(first.walking ? (real[0] && real[0].departureDelay) : first.departureDelay, cancelled)}
       <span class="dur">arr. <b>${fmt(last.arrival || last.plannedArrival)}</b> · ${isNaN(mins) ? '' : mins + ' min'} · ${changes} change${changes === 1 ? '' : 's'}</span></div>
       <ul class="legs">${legs.map(legHtml).join('')}</ul>
@@ -562,6 +603,8 @@ initMap();
 setNames();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+// keep countdowns fresh between data refreshes
+setInterval(() => { if (!document.hidden && st.items.length) render(); }, 20000);
 // move the train marker smoothly between refreshes
 setInterval(() => { if (!document.hidden && trainM) { const it = st.items.find(x => x.leg && x.leg.tripId === st.sel); const ll = it && trainLatLng(it.trip); if (ll) trainM.setLatLng(ll); } }, 5000);
 }

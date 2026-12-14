@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tesla commute live</title>
-<meta name="description" content="Live RE1, S3, bus and shuttle connections between Berlin Ostkreuz (or your location) and the Tesla Gigafactory in Grünheide, with a live train map.">
+<meta name="description" content="Live RE1, S3, bus and shuttle connections between Berlin and the Tesla Gigafactory in Grünheide: shift planner, leave-now alerts, disruption warnings and a live train map.">
 <meta name="theme-color" content="#e6261f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -19,8 +19,8 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0e1116;--ink:#eef0f3;--mute:#8d96a5;--card:#171b22;--rule:#283040;--late:#ffb400}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
-button,label,input{font:inherit}
-button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button,label,input,select,textarea{font:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:820px;margin:0 auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -39,16 +39,76 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 #meInfo{margin-top:8px;font-size:14px;opacity:.95}
 </style>
 <header><div class="wrap">
-  <h1>Tesla commute live</h1>
-  <div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla Gigafactory</span></div>
+  <h1 data-t="title">Tesla commute live</h1>
+  <div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla</span></div>
   <div class="hbtns">
-    <button id="swap" type="button">⇄ Swap</button>
-    <button id="meBtn" class="ghost" type="button" aria-pressed="false">Use my location</button>
-    <button id="install" class="ghost" type="button" hidden>Install app</button>
+    <button id="swap" type="button" data-t="swap">⇄ Swap</button>
+    <button id="meBtn" class="ghost" type="button" aria-pressed="false" data-t="useMe">Use my location</button>
+    <button id="setBtn" class="ghost" type="button" aria-expanded="false" data-t="settings">Settings</button>
+    <button id="install" class="ghost" type="button" hidden data-t="install">Install app</button>
   </div>
   <div id="meInfo"></div>
-  <div id="iosHint">On iPhone: tap the Share button in Safari, then “Add to Home Screen”.</div>
+  <div id="iosHint" data-t="iosHint">On iPhone: tap the Share button in Safari, then “Add to Home Screen”.</div>
 </div></header>
+
+<style>
+#settings{background:var(--card);border-bottom:1px solid var(--rule);padding:4px 16px 18px}
+#settings h2{margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 18px}
+.f{display:flex;flex-direction:column;gap:4px;font-weight:600}
+.f small{color:var(--mute);font-weight:400;font-size:14px}
+.f input,.f select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:0 10px}
+.f input[type=checkbox]{min-height:auto;width:22px;height:22px;accent-color:var(--red)}
+.row{display:flex;gap:10px;align-items:center}
+.row input[type=text]{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button,.pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+.pill.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{color:var(--mute);font-size:14px;margin:6px 0 0}
+</style>
+<section id="settings" class="wrap" hidden>
+  <h2 data-t="settings">Settings</h2>
+  <div class="grid">
+    <label class="f"><span data-t="lang">Language</span>
+      <select id="lang"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+    <div class="f"><span data-t="homeStop">Home stop</span>
+      <div class="row"><input type="text" id="homeQ" placeholder="Ostkreuz" autocomplete="off"><button type="button" class="pill" id="homeFind" data-t="find">Find</button></div>
+      <small id="homeNow"></small>
+      <div class="chips" id="homeRes"></div></div>
+    <label class="f"><span data-t="homeWalk">Walk from home to the stop (min)</span>
+      <input type="number" id="homeWalk" min="0" max="60" inputmode="numeric"></label>
+    <label class="f"><span data-t="shift">My shift starts at</span>
+      <input type="time" id="shift"><small data-t="shiftHelp">Leave empty to turn the shift planner off.</small></label>
+    <label class="f"><span data-t="early">Be at my stop this early (min)</span>
+      <input type="number" id="early" min="0" max="60" inputmode="numeric"></label>
+    <label class="f"><span data-t="myStop">My stop in the factory</span>
+      <select id="myStop"></select></label>
+    <label class="f"><span data-t="alerts">Leave-now alerts</span>
+      <span class="row"><input type="checkbox" id="alerts"><span data-t="alertsHelp">Buzz 10 min before and when it's time to leave, and if my train is disrupted</span></span>
+      <small id="alertMsg"></small></label>
+  </div>
+  <div class="btns"><button type="button" id="testAlert" data-t="testAlert">Test alert</button><button type="button" id="setClose" data-t="done">Done</button></div>
+</section>
+
+<style>
+#banner{margin:0 auto}
+.alert{background:#a3100b;color:#fff;padding:14px 16px;border-top:3px solid #fff}
+.alert b{font-size:18px}
+.alert .bk{background:rgba(0,0,0,.2);border-radius:10px;padding:10px 12px;margin-top:10px}
+.alert .bk small{display:block;opacity:.9}
+#plan{padding:0 16px}
+.plancard{background:#111418;color:#fff;border-radius:16px;padding:18px;margin:14px 0 4px}
+.plancard .k{font-size:14px;opacity:.8;font-weight:600}
+.plancard .big{font-size:40px;font-weight:800;line-height:1.05;margin:4px 0}
+.plancard .big span{font-size:18px;font-weight:600;opacity:.85;margin-left:8px}
+.plancard ol{list-style:none;margin:12px 0 0;padding:0}
+.plancard li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.15)}
+.plancard li small{display:block;opacity:.8;font-size:14px}
+.plancard .ok{color:#7be3a6;font-weight:700}.plancard .bad{color:#ff9c96;font-weight:700}
+.plancard .btns button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+</style>
+<div id="banner" class="wrap"></div>
+<div id="plan" class="wrap"></div>
 
 <style>
 .tabs{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;border-bottom:1px solid var(--rule)}
@@ -56,15 +116,15 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
 <nav class="tabs wrap" id="tabs" role="tablist">
-  <button type="button" role="tab" data-tab="re" aria-selected="true">RE1 + shuttle bus</button>
-  <button type="button" role="tab" data-tab="best" aria-selected="false">Other ways</button>
-  <button type="button" role="tab" data-tab="s" aria-selected="false">S3 via Erkner</button>
+  <button type="button" role="tab" data-tab="re" aria-selected="true" data-t="tabRe">RE1 + shuttle bus</button>
+  <button type="button" role="tab" data-tab="best" aria-selected="false" data-t="tabBest">Other ways</button>
+  <button type="button" role="tab" data-tab="s" aria-selected="false" data-t="tabS">S3 via Erkner</button>
 </nav>
 
 <style>
 #mapBox{position:relative}
 #map{height:44vh;min-height:280px;max-height:520px;background:var(--card)}
-#mapNote{position:absolute;left:10px;bottom:10px;z-index:500;background:var(--bg);color:var(--ink);font-size:13px;padding:4px 10px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+#mapNote{position:absolute;left:10px;bottom:10px;z-index:500;background:var(--bg);color:var(--ink);font-size:13px;padding:4px 10px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.25);max-width:calc(100% - 20px)}
 .trainpin{background:var(--blue);color:#fff;font:800 12px/1 Figtree,system-ui,sans-serif;padding:6px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 0 0 6px rgba(10,92,255,.25);white-space:nowrap;text-align:center}
 .mepin{width:18px;height:18px;border-radius:50%;background:#111418;border:3px solid #fff;box-shadow:0 0 0 6px rgba(17,20,24,.2)}
 .leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
@@ -96,6 +156,7 @@ main{padding:0 16px 24px}
 .d{color:var(--late);font-weight:700}
 .pos{margin-top:12px;padding:10px 12px;border-left:4px solid var(--blue);background:var(--bg);border-radius:0 8px 8px 0;font-weight:600}
 .pos small{display:block;color:var(--mute);font-weight:400;font-size:14px}
+.pos small+small{margin-top:2px}
 .warn{margin-top:8px;font-size:14px;color:var(--red)}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .btns button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
@@ -111,50 +172,78 @@ ol.stops li.gone{text-decoration:line-through;color:var(--mute)}
 .st{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:end}
 small.hop{display:block;color:var(--mute);font-size:13px;font-weight:400;text-decoration:none}
 .cd{font-size:14px;font-weight:700;color:var(--blue);margin-bottom:4px}
-.pick{display:flex;flex-direction:column;gap:4px;font-weight:600;margin:8px 0 12px}
-.pick select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--card);color:var(--ink);padding:0 10px;max-width:320px}
 .edit{margin-top:12px}.edit summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 .edit textarea{width:100%;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--card);color:var(--ink);padding:10px}
 #shutNow .pos{margin-top:0}
 .legs li.shut{background:var(--bg);border-radius:8px;padding:8px;border-top:0;margin-top:6px}
 .legs li.xfer{color:var(--mute);font-size:14px;padding:4px 0}
-.pos small+small{margin-top:2px}
 .empty{color:var(--mute);padding:20px 0}
 h2{font-size:22px;line-height:1.15;margin:28px 0 4px}
 .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
 .dep{display:grid;grid-template-columns:56px 64px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
 .dep .tm{font-weight:800;font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;z-index:2000;display:none;max-width:90vw}
 footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
 </style>
-<div class="bar wrap"><span id="status">Loading live data…</span><button id="refresh" type="button">Refresh</button></div>
+<div class="bar wrap"><span id="status">Loading live data…</span><button id="refresh" type="button" data-t="refresh">Refresh</button></div>
 <main class="wrap">
   <div id="list"></div>
   <section id="shutSec" hidden>
-    <h2>Tesla shuttle M2 from Tesla North</h2>
-    <p class="sub">Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.</p>
-    <label class="pick">My stop in the factory
-      <select id="myStop"></select>
-    </label>
+    <h2 data-t="m2Title">Tesla shuttle M2 from Tesla North</h2>
+    <p class="sub" data-t="m2Sub">Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.</p>
+    <p class="sub" id="m2Mine"></p>
     <div id="shutNow"></div>
     <div id="shutList"></div>
-    <details class="edit"><summary>Edit times</summary>
-      <p class="sub">M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.</p>
-      <textarea id="shutTimes" rows="3" inputmode="text"></textarea>
-      <div class="btns"><button type="button" id="shutSave">Save times</button><button type="button" id="shutReset">Reset to reference</button></div>
+    <details class="edit"><summary data-t="editTimes">Edit times</summary>
+      <p class="sub" data-t="editHelp">M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.</p>
+      <textarea id="shutTimes" rows="3"></textarea>
+      <div class="btns"><button type="button" id="shutSave" data-t="saveTimes">Save times</button><button type="button" id="shutReset" data-t="resetTimes">Reset to reference</button></div>
       <p class="sub" id="shutMsg"></p>
     </details>
   </section>
   <section id="boardSec" hidden>
     <h2 id="boardTitle">Live buses</h2>
-    <p class="sub" id="boardSub">Next 60 minutes from the public timetable. Tesla's M1–M3 shuttles usually aren't in the public timetable, so see the M2 section above.</p>
+    <p class="sub" data-t="boardSub">Next 60 minutes from the public timetable. Tesla's M1–M3 shuttles usually aren't in it, so see the M2 section above.</p>
     <div id="board"></div>
   </section>
 </main>
-<footer class="wrap">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Refreshes every 30 seconds. Map © OpenStreetMap contributors.</footer>
+<div id="toast" role="status"></div>
+<footer class="wrap" data-t="footer">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Tesla shuttle times are reference times you can edit. Refreshes every 30 seconds. Map © OpenStreetMap contributors.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+/* ================= language ================= */
+let lang = 'en';
+try { lang = localStorage.getItem('tc-lang') || ((navigator.language || '').startsWith('de') ? 'de' : 'en'); } catch (e) {}
+const L = (en, de) => lang === 'de' ? de : en;
+const TXT = {
+  title: ['Tesla commute live', 'Tesla-Pendeln live'], swap: ['⇄ Swap', '⇄ Tauschen'], useMe: ['Use my location', 'Mein Standort'],
+  settings: ['Settings', 'Einstellungen'], install: ['Install app', 'App installieren'],
+  iosHint: ['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.', 'Auf dem iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.'],
+  lang: ['Language', 'Sprache'], homeStop: ['Home stop', 'Heimat-Haltestelle'], find: ['Find', 'Suchen'],
+  homeWalk: ['Walk from home to the stop (min)', 'Fußweg von zu Hause zur Haltestelle (Min.)'],
+  shift: ['My shift starts at', 'Meine Schicht beginnt um'], shiftHelp: ['Leave empty to turn the shift planner off.', 'Leer lassen, um den Schichtplaner auszuschalten.'],
+  early: ['Be at my stop this early (min)', 'So früh an meiner Haltestelle sein (Min.)'], myStop: ['My stop in the factory', 'Meine Haltestelle im Werk'],
+  alerts: ['Leave-now alerts', 'Losgeh-Alarm'], alertsHelp: ["Buzz 10 min before and when it's time to leave, and if my train is disrupted", 'Vibrieren 10 Min. vorher und wenn ich los muss, und bei Störungen meines Zugs'],
+  testAlert: ['Test alert', 'Alarm testen'], done: ['Done', 'Fertig'],
+  tabRe: ['RE1 + shuttle bus', 'RE1 + Shuttlebus'], tabBest: ['Other ways', 'Andere Wege'], tabS: ['S3 via Erkner', 'S3 über Erkner'],
+  refresh: ['Refresh', 'Aktualisieren'],
+  m2Title: ['Tesla shuttle M2 from Tesla North', 'Tesla-Shuttle M2 ab Tesla North'],
+  m2Sub: ["Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.", 'Referenzzeiten aus dem M2-Fahrplan. Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Sie werden nur auf diesem Handy gespeichert.'],
+  editTimes: ['Edit times', 'Zeiten bearbeiten'], editHelp: ['M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.', 'M2-Abfahrten ab Fangschleuse, Tesla North, als HH:MM, getrennt durch Leerzeichen oder Kommas.'],
+  saveTimes: ['Save times', 'Zeiten speichern'], resetTimes: ['Reset to reference', 'Auf Referenz zurücksetzen'],
+  boardSub: ["Next 60 minutes from the public timetable. Tesla's M1–M3 shuttles usually aren't in it, so see the M2 section above.", 'Nächste 60 Minuten aus dem öffentlichen Fahrplan. Teslas M1–M3-Shuttles stehen meist nicht darin – siehe M2 oben.'],
+  footer: ['Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Tesla shuttle times are reference times you can edit. Refreshes every 30 seconds. Map © OpenStreetMap contributors.', 'Live-Daten aus dem öffentlichen VBB-Fahrplan (v6.vbb.transport.rest, ein kostenloser Community-Dienst), ersatzweise DB. Zugpositionen werden aus Bahnhofsmeldungen und Fahrplan geschätzt und können ein bis zwei Minuten abweichen. Tesla-Shuttlezeiten sind bearbeitbare Referenzzeiten. Aktualisiert alle 30 Sekunden. Karte © OpenStreetMap-Mitwirkende.']
+};
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) { const v = TXT[el.dataset.t]; if (v) el.textContent = lang === 'de' ? v[1] : v[0]; }
+  if (st.fromMe) $('meBtn').textContent = L('Plan from home instead', 'Stattdessen ab zu Hause');
+  $('mapNote').textContent = window.L ? L('Blue = your train · dashed = Tesla shuttle · dots = all trains & buses now', 'Blau = dein Zug · gestrichelt = Tesla-Shuttle · Punkte = alle Züge & Busse jetzt') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
+}
+
+/* ================= constants & state ================= */
 const BASES = ['https://v6.vbb.transport.rest', 'https://v6.db.transport.rest'];
 const PLACES = {
   osk:   {q: ['Berlin Ostkreuz', 'S Ostkreuz'], m: /ostkreuz/i, label: 'Ostkreuz'},
@@ -163,26 +252,41 @@ const PLACES = {
   tesla: {q: ['Tesla', 'Gigafactory Grünheide', 'Tesla Süd'], m: /tesla|gigafactory/i, label: 'Tesla', optional: true}
 };
 const TABS = {
-  best: {via: null, board: null, keep: null},
   re:   {via: null, dest: 'fang', board: 'fang', keep: /^(RE|RB)/i, shuttle: true},
+  best: {via: null, board: null, keep: null},
   s:    {via: 'erk', board: 'erk', keep: /^S\s?\d/i}
 };
 const BBOX = {north: 52.54, south: 52.37, west: 13.43, east: 13.87};
 const REFRESH_MS = 30000;
+const DISRUPT_MIN = 5;
+const FACTORY = [52.3937, 13.7880]; // Gigafactory main area
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = iso => iso ? new Date(iso).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) : '–';
+const clock = ms => isNaN(ms) ? '–' : new Date(ms).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'});
 const t = iso => iso ? new Date(iso).getTime() : NaN;
 const enc = encodeURIComponent;
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
+  json: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
+};
 
-const st = {tab: 're', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false};
+const st = {tab: 're', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false, plan: null, backup: null};
+st.reversed = store.get('tc-rev') === '1';
+st.tab = TABS[store.get('tc-tab')] ? store.get('tc-tab') : 're';
+const cfg = {
+  home: store.json('tc-home', null),           // {id, name, lat, lon} or null = Ostkreuz
+  homeWalk: +store.get('tc-homewalk', '0') || 0,
+  shift: store.get('tc-shift', ''),            // "06:00" or ''
+  early: +store.get('tc-early', '10') || 0,
+  alerts: store.get('tc-alerts') === '1'
+};
+const notified = store.json('tc-notified', {});
 const stops = {}; // base -> {key: {id, name, lat, lon}}
-try {
-  st.reversed = localStorage.getItem('tc-rev') === '1';
-  st.tab = TABS[localStorage.getItem('tc-tab')] ? localStorage.getItem('tc-tab') : 're';
-} catch (e) {}
 
+/* ================= data ================= */
 async function getJSON(url) {
   const r = await fetch(url, {headers: {accept: 'application/json'}});
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -209,44 +313,38 @@ function placeParam(prefix, p) {
   if (p.id) return `${prefix}=${enc(p.id)}`;
   return `${prefix}.latitude=${p.lat}&${prefix}.longitude=${p.lon}&${prefix}.address=${enc(p.name || 'My location')}`;
 }
+const homePlace = S => st.fromMe && st.me ? {lat: st.me.lat, lon: st.me.lon, name: L('My location', 'Mein Standort')} : (cfg.home || S.osk);
+const homeName = () => st.fromMe && st.me ? L('My location', 'Mein Standort') : (cfg.home ? cfg.home.name : 'Berlin Ostkreuz');
 
-function ends(S) {
-  const tab = TABS[st.tab];
-  const home = st.fromMe && st.me ? {lat: st.me.lat, lon: st.me.lon, name: 'My location'} : S.osk;
+function ends(S, tabKey = st.tab, reversed = st.reversed) {
+  const tab = TABS[tabKey];
+  const home = homePlace(S);
   const work = tab.dest ? S[tab.dest] : (S.tesla || S[tab.via || 'fang']);
   const via = tab.via && S.tesla && !tab.dest ? S[tab.via] : null;
-  return st.reversed ? {from: work, to: home, via} : {from: home, to: work, via};
+  return reversed ? {from: work, to: home, via} : {from: home, to: work, via};
 }
 
-const productColor = l => {
-  const p = (l && l.product) || '', n = (l && l.name) || '';
-  if (/regional/i.test(p) || /^(RE|RB)/.test(n)) return 'var(--red)';
-  if (/suburban/i.test(p) || /^S\s?\d/.test(n)) return 'var(--green)';
-  if (/bus/i.test(p)) return 'var(--bus)';
-  if (/subway/i.test(p)) return '#115d91';
-  if (/tram/i.test(p)) return '#be1414';
-  return '#555';
-};
-const isTrain = l => l && /regional|suburban|national|express/i.test(l.product || '') || /^(RE|RB|S\s?\d|IC|EC|FEX)/.test((l && l.name) || '');
+function journeysURL(base, e, extra = '') {
+  let q = `${base}/journeys?${placeParam('from', e.from)}&${placeParam('to', e.to)}&results=6&stopovers=true&remarks=true&language=${lang}`;
+  if (e.via) q += `&via=${enc(e.via.id)}`;
+  return q + extra;
+}
 
 async function loadJourneys(base) {
   const S = await resolve(base);
-  const e = ends(S);
-  let q = `${base}/journeys?${placeParam('from', e.from)}&${placeParam('to', e.to)}&results=6&stopovers=true&remarks=true&language=en`;
-  if (e.via) q += `&via=${enc(e.via.id)}`;
-  const data = await getJSON(q);
+  const data = await getJSON(journeysURL(base, ends(S)));
   let js = data.journeys || [];
   const keep = TABS[st.tab].keep;
   if (keep) {
     const f = js.filter(j => j.legs.some(l => !l.walking && l.line && keep.test(l.line.name || '')));
     if (f.length) js = f;
   }
-  return {js, S, e};
+  return {js, S};
 }
 
 async function loadTrip(base, tripId) {
   try {
-    const d = await getJSON(`${base}/trips/${enc(tripId)}?stopovers=true&remarks=false&polyline=false&language=en`);
+    const d = await getJSON(`${base}/trips/${enc(tripId)}?stopovers=true&remarks=false&polyline=false&language=${lang}`);
     return d.trip || d;
   } catch (e) { return null; }
 }
@@ -255,7 +353,7 @@ async function loadBoard(base, S) {
   const tab = TABS[st.tab];
   const key = st.reversed ? (S.tesla ? 'tesla' : null) : tab.board;
   if (!key || !S[key]) return null;
-  let q = `${base}/stops/${enc(S[key].id)}/departures?duration=60&results=14&remarks=false&language=en`;
+  let q = `${base}/stops/${enc(S[key].id)}/departures?duration=60&results=14&remarks=false&language=${lang}`;
   if (base.includes('vbb')) q += '&suburban=false&subway=false&tram=false&ferry=false&express=false';
   try {
     const d = await getJSON(q);
@@ -266,10 +364,23 @@ async function loadBoard(base, S) {
 async function loadRadar(base) {
   if (!base.includes('vbb')) return [];
   try {
-    const d = await getJSON(`${base}/radar?north=${BBOX.north}&west=${BBOX.west}&south=${BBOX.south}&east=${BBOX.east}&results=200&duration=30&frames=1&polylines=false&language=en`);
+    const d = await getJSON(`${base}/radar?north=${BBOX.north}&west=${BBOX.west}&south=${BBOX.south}&east=${BBOX.east}&results=200&duration=30&frames=1&polylines=false&language=${lang}`);
     return d.movements || (Array.isArray(d) ? d : []);
   } catch (e) { return []; }
 }
+
+/* ================= helpers ================= */
+const productColor = l => {
+  const p = (l && l.product) || '', n = (l && l.name) || '';
+  if (/regional/i.test(p) || /^(RE|RB)/.test(n)) return '#e6261f';
+  if (/suburban/i.test(p) || /^S\s?\d/.test(n)) return '#008d4f';
+  if (/bus/i.test(p)) return '#a5027d';
+  if (/subway/i.test(p)) return '#115d91';
+  if (/tram/i.test(p)) return '#be1414';
+  return '#555';
+};
+const isTrain = l => l && /regional|suburban|national|express/i.test(l.product || '') || /^(RE|RB|S\s?\d|IC|EC|FEX)/.test((l && l.name) || '');
+const isShuttle = l => /^(M\s?[1-3]|T\s?\d+)$/i.test((l && l.name) || '');
 
 function sameStop(a, b) {
   if (!a || !b) return false;
@@ -277,9 +388,21 @@ function sameStop(a, b) {
   const n = x => (x.name || '').replace(/^(S\+U|S|U)\s+/, '').split(' (')[0].trim();
   return !!a.name && n(a) === n(b);
 }
-
 const arrT = s => t(s.arrival || s.plannedArrival || s.departure || s.plannedDeparture);
 const depT = s => t(s.departure || s.plannedDeparture || s.arrival || s.plannedArrival);
+const jDep = j => t(j.legs[0].departure || j.legs[0].plannedDeparture);
+const jArr = j => { const l = j.legs[j.legs.length - 1]; return t(l.arrival || l.plannedArrival); };
+const jMainLeg = j => j.legs.find(l => !l.walking && isTrain(l.line)) || j.legs.find(l => !l.walking);
+const jCancelled = j => j.legs.some(l => !l.walking && l.cancelled);
+const jDelayMin = j => { const l = jMainLeg(j); return l && l.departureDelay != null ? Math.round(l.departureDelay / 60) : 0; };
+
+const minsTo = ms => Math.round((ms - Date.now()) / 60000);
+const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? L('now', 'jetzt') : m < 60 ? L(`in ${m} min`, `in ${m} Min.`) : L(`in ${Math.floor(m / 60)} h ${m % 60} min`, `in ${Math.floor(m / 60)} Std. ${m % 60} Min.`); };
+const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? L(`${Math.max(0, m)} min`, `${Math.max(0, m)} Min.`) : L(`${Math.floor(m / 60)} h ${m % 60} min`, `${Math.floor(m / 60)} Std. ${m % 60} Min.`); };
+const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
+const plural = (n, en1, enN, de1, deN) => `${n} ${n === 1 ? L(en1, de1) : L(enN, deN)}`;
+
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 3000); }
 
 function position(stopsArr) {
   const now = Date.now();
@@ -311,33 +434,30 @@ function trainLatLng(trip) {
 }
 
 function delayBadge(sec, cancelled) {
-  if (cancelled) return '<span class="badge b-bad">Cancelled</span>';
-  if (sec == null) return '<span class="badge b-none">Timetable</span>';
+  if (cancelled) return `<span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>`;
+  if (sec == null) return `<span class="badge b-none">${L('Timetable', 'Fahrplan')}</span>`;
   const m = Math.round(sec / 60);
-  return m <= 0 ? '<span class="badge b-ok">On time</span>' : `<span class="badge ${m >= 5 ? 'b-bad' : 'b-late'}">+${m} min</span>`;
+  return m <= 0 ? `<span class="badge b-ok">${L('On time', 'Pünktlich')}</span>` : `<span class="badge ${m >= DISRUPT_MIN ? 'b-bad' : 'b-late'}">+${m} min</span>`;
 }
-const minsTo = ms => Math.round((ms - Date.now()) / 60000);
-const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? 'now' : m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h ${m % 60} min`; };
-const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? `${Math.max(0, m)} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
-const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
 
+/* ================= journey rendering ================= */
 function legHtml(l, k, legs) {
   let wait = '';
   if (!l.walking && k > 0) {
     const prev = legs[k - 1];
     const w = dur(t(prev.arrival || prev.plannedArrival), t(l.departure || l.plannedDeparture));
-    if (w) wait = `<li class="xfer"><span></span><span>Change at ${esc(l.origin && l.origin.name)} · <b>${w}</b> to wait</span></li>`;
+    if (w) wait = `<li class="xfer"><span></span><span>${L('Change at', 'Umstieg in')} ${esc(l.origin && l.origin.name)} · <b>${w}</b> ${L('to wait', 'Wartezeit')}</span></li>`;
   }
   if (l.walking) {
     const m = Math.max(1, Math.round((t(l.arrival) - t(l.departure)) / 60000) || 1);
-    return `<li><span class="ln" style="background:#6b7280">Walk</span><span>${m} min${l.distance ? ` · ${esc(l.distance)} m` : ''} to ${esc(l.destination && l.destination.name)}</span></li>`;
+    return `<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${m} min${l.distance ? ` · ${esc(l.distance)} m` : ''} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`;
   }
   const pl = l.departurePlatform || l.plannedDeparturePlatform;
   const ride = dur(t(l.departure || l.plannedDeparture), t(l.arrival || l.plannedArrival));
   const nst = Math.max(0, (l.stopovers || []).length - 2);
   return `${wait}<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
-    <b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${pl ? ` · Pl. ${esc(pl)}` : ''}${l.cancelled ? ' <span class="badge b-bad">Cancelled</span>' : ''}
-    <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · ${ride} ride${nst ? `, ${nst} stop${nst === 1 ? '' : 's'} between` : ''} · towards ${esc(l.direction)}</small></span></li>`;
+    <b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${pl ? ` · ${L('Pl.', 'Gl.')} ${esc(pl)}` : ''}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}
+    <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · ${ride} ${L('ride', 'Fahrt')}${nst ? `, ${plural(nst, 'stop', 'stops', 'Halt', 'Halte')} ${L('between', 'dazwischen')}` : ''} · ${L('towards', 'Richtung')} ${esc(l.direction)}</small></span></li>`;
 }
 
 function posText(trip, leg) {
@@ -348,29 +468,23 @@ function posText(trip, leg) {
   const oi = s.findIndex(x => sameStop(x.stop, leg.origin));
   const di = s.findIndex(x => sameStop(x.stop, leg.destination));
   const name = i => esc(s[i] && s[i].stop ? s[i].stop.name : '?');
-  const ln = esc(leg.line ? leg.line.name : 'Train');
+  const ln = esc(leg.line ? leg.line.name : L('Train', 'Zug'));
   const nextIdx = from => { for (let i = from + 1; i < s.length; i++) if (!s[i].cancelled) return i; return -1; };
-  // the next stop the train will reach, how long that hop takes, and when it gets there
   const nx = p.kind === 'between' ? p.j : p.kind === 'at' ? nextIdx(p.i) : p.kind === 'before' ? p.i : -1;
   const lines = [];
   if (nx >= 0 && p.kind !== 'before' && nx !== oi) {
     const hop = dur(depT(s[p.i]), arrT(s[nx]));
-    lines.push(`Next stop ${name(nx)} ${inTxt(arrT(s[nx]))}${hop ? ` · ${hop} from ${name(p.i)}` : ''}`);
+    lines.push(`${L('Next stop', 'Nächster Halt')} ${name(nx)} ${inTxt(arrT(s[nx]))}${hop ? ` · ${hop} ${L('from', 'ab')} ${name(p.i)}` : ''}`);
   }
-  // "here" = the stop the train is at, or the next one it will reach
   const here = p.kind === 'between' ? p.j : p.i;
-  const away = i => { const n = i - here + (p.kind === 'between' ? 1 : 0); return n > 0 ? ` · ${n} stop${n === 1 ? '' : 's'} away` : ''; };
-  if (oi >= 0 && oi >= here) {
-    lines.push(`Reaches ${name(oi)} (your station) ${inTxt(arrT(s[oi]))}${away(oi)}`);
-  }
-  if (di >= 0 && di >= here && p.kind !== 'done') {
-    lines.push(`Arrives at ${name(di)} ${inTxt(arrT(s[di]))} (${fmt(s[di].arrival || s[di].plannedArrival)})${away(di)}`);
-  }
+  const away = i => { const n = i - here + (p.kind === 'between' ? 1 : 0); return n > 0 ? ` · ${plural(n, 'stop away', 'stops away', 'Halt entfernt', 'Halte entfernt')}` : ''; };
+  if (oi >= 0 && oi >= here) lines.push(`${L('Reaches', 'Erreicht')} ${name(oi)} (${L('your station', 'dein Bahnhof')}) ${inTxt(arrT(s[oi]))}${away(oi)}`);
+  if (di >= 0 && di >= here && p.kind !== 'done') lines.push(`${L('Arrives at', 'Ankunft in')} ${name(di)} ${inTxt(arrT(s[di]))} (${fmt(s[di].arrival || s[di].plannedArrival)})${away(di)}`);
   const sub = lines.map(x => `<small>${x}</small>`).join('');
-  if (p.kind === 'before') return `${ln} hasn't started yet<small>Leaves ${name(p.i)} ${inTxt(depT(s[p.i]))} (${fmt(s[p.i].departure || s[p.i].plannedDeparture)})</small>${sub}`;
-  if (p.kind === 'at') return `${ln} is now at ${name(p.i)}${sub}`;
-  if (p.kind === 'between') return `${ln} is between ${name(p.i)} and ${name(p.j)}${sub}`;
-  return `${ln} has reached ${name(p.i)}`;
+  if (p.kind === 'before') return `${ln} ${L("hasn't started yet", 'ist noch nicht gestartet')}<small>${L('Leaves', 'Fährt ab')} ${name(p.i)} ${inTxt(depT(s[p.i]))} (${fmt(s[p.i].departure || s[p.i].plannedDeparture)})</small>${sub}`;
+  if (p.kind === 'at') return `${ln} ${L('is now at', 'ist jetzt in')} ${name(p.i)}${sub}`;
+  if (p.kind === 'between') return `${ln} ${L('is between', 'ist zwischen')} ${name(p.i)} ${L('and', 'und')} ${name(p.j)}${sub}`;
+  return `${ln} ${L('has reached', 'hat erreicht:')} ${name(p.i)}`;
 }
 
 function stopsHtml(trip, leg) {
@@ -385,11 +499,11 @@ function stopsHtml(trip, leg) {
     if (i === oi || i === di) c.push('key');
     if (x.cancelled) c.push('gone');
     const info = [];
-    if (i > 0 && !x.cancelled) { const hop = dur(depT(s[i - 1]), arrT(x)); if (hop) info.push(`${hop} from ${esc(s[i - 1].stop && s[i - 1].stop.name)}`); }
+    if (i > 0 && !x.cancelled) { const hop = dur(depT(s[i - 1]), arrT(x)); if (hop) info.push(`${hop} ${L('from', 'ab')} ${esc(s[i - 1].stop && s[i - 1].stop.name)}`); }
     const stay = Math.round((depT(x) - arrT(x)) / 60000);
-    if (stay >= 1 && i > 0 && i < s.length - 1) info.push(`stops ${stay} min`);
+    if (stay >= 1 && i > 0 && i < s.length - 1) info.push(L(`stops ${stay} min`, `hält ${stay} Min.`));
     const pl = x.departurePlatform || x.arrivalPlatform || x.plannedDeparturePlatform || x.plannedArrivalPlatform;
-    if (pl) info.push(`Pl. ${esc(pl)}`);
+    if (pl) info.push(`${L('Pl.', 'Gl.')} ${esc(pl)}`);
     const future = arrT(x) > Date.now() && !x.cancelled;
     return `<li class="${c.join(' ')}"><span>${esc(x.stop && x.stop.name)}${info.length ? `<small class="hop">${info.join(' · ')}</small>` : ''}</span><span class="st">${fmt(x.plannedArrival || x.plannedDeparture)}${late(x.arrivalDelay ?? x.departureDelay)}${future ? `<small class="hop">${inTxt(arrT(x))}</small>` : ''}</span></li>`;
   }).join('') + '</ol>';
@@ -398,55 +512,52 @@ function stopsHtml(trip, leg) {
 function render() {
   const list = $('list');
   if (!st.items.length) {
-    list.innerHTML = '<p class="empty">No connections found for the next hours. Late at night trains and buses run rarely — pull to refresh later.</p>';
+    list.innerHTML = `<p class="empty">${L('No connections found for the next hours. Late at night trains and buses run rarely — try again later.', 'Keine Verbindungen in den nächsten Stunden. Nachts fahren Züge und Busse selten – später erneut versuchen.')}</p>`;
     return;
   }
   list.innerHTML = st.items.map(({j, trip, leg}, idx) => {
     const legs = j.legs;
     const real = legs.filter(l => !l.walking);
     const first = legs[0], last = legs[legs.length - 1];
-    const cancelled = real.some(l => l.cancelled);
+    const cancelled = jCancelled(j);
     const dep = first.departure || first.plannedDeparture;
     const delayed = first.departure && first.plannedDeparture && first.departure !== first.plannedDeparture;
-    const mins = Math.round((t(last.arrival || last.plannedArrival) - t(dep)) / 60000);
+    const mins = Math.round((jArr(j) - t(dep)) / 60000);
     const changes = Math.max(0, real.length - 1);
     const warns = [...new Set(legs.flatMap(l => l.remarks || []).filter(r => r.type === 'warning' || r.type === 'status').map(r => r.summary || r.text).filter(Boolean))].slice(0, 3);
     const tid = leg && leg.tripId;
     const pos = leg ? posText(trip, leg) : '';
     return `<article class="card${cancelled ? ' cx' : ''}${tid && tid === st.sel ? ' sel' : ''}">
-      <div class="cd">${t(dep) > Date.now() ? `Leaves ${inTxt(t(dep))}` : 'Leaving now / left'}</div>
+      <div class="cd">${t(dep) > Date.now() ? `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}` : L('Leaving now / left', 'Fährt gerade / weg')}</div>
       <div class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(first.plannedDeparture)}</span>` : ''}${delayBadge(first.walking ? (real[0] && real[0].departureDelay) : first.departureDelay, cancelled)}
-      <span class="dur">arr. <b>${fmt(last.arrival || last.plannedArrival)}</b> · ${isNaN(mins) ? '' : mins + ' min'} · ${changes} change${changes === 1 ? '' : 's'}</span></div>
+      <span class="dur">${L('arr.', 'an')} <b>${clock(jArr(j))}</b> · ${isNaN(mins) ? '' : mins + ' min'} · ${plural(changes, 'change', 'changes', 'Umstieg', 'Umstiege')}</span></div>
       <ul class="legs">${shuttleRow('before', j)}${legs.map(legHtml).join('')}${shuttleRow('after', j)}</ul>
       ${pos ? `<div class="pos">${pos}</div>` : ''}
       ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
-      ${tid ? `<div class="btns"><button type="button" data-map="${idx}">Show on map</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? 'Hide stops' : 'All stops'}</button></div>` : ''}
+      <div class="btns">${tid ? `<button type="button" data-map="${idx}">${L('Show on map', 'Auf Karte')}</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? L('Hide stops', 'Halte ausblenden') : L('All stops', 'Alle Halte')}</button>` : ''}<button type="button" data-share="${idx}">${L('Share my trip', 'Fahrt teilen')}</button></div>
       ${tid && st.open.has(tid) ? stopsHtml(trip, leg) : ''}
     </article>`;
   }).join('');
 }
 
-// ---------- Tesla shuttle M2 (reference timetable, editable on the phone) ----------
+/* ================= Tesla shuttle M2 (reference timetable, editable) ================= */
 const M2_DEFAULT = '05:15 05:48 06:00 06:27 06:45';
 // minutes after leaving Fangschleuse, Tesla North (from the M2 timetable, may be off by a minute)
 const M2_STOPS = [['Fangschleuse, Tesla North', 0], ['Stamping North', 7], ['Paint North', 8], ['Paint East', 10], ['Drive Unit', 13], ['GA East', 14], ['Cell', 16], ['NPI North', 18], ['Trailer Yard', 20], ['Paint North', 23], ['Stamping North', 24], ['Fangschleuse, Tesla North', 30]];
 const WALK_MIN = 3; // assumed walk between the platform and the Tesla bus stop
-let m2Times = M2_DEFAULT, myStop = 'Drive Unit';
-try { m2Times = localStorage.getItem('tc-m2') || M2_DEFAULT; myStop = localStorage.getItem('tc-mystop') || 'Drive Unit'; } catch (e) {}
+let m2Times = store.get('tc-m2', M2_DEFAULT), myStop = store.get('tc-mystop', 'Drive Unit');
 const parseTimes = txt => [...new Set((txt.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g) || []).map(x => x.replace('.', ':').padStart(5, '0')))].sort();
 function m2Trips() {
-  const out = [], base = new Date(); base.setHours(0, 0, 0, 0);
-  for (const day of [-1, 0, 1]) for (const hm of parseTimes(m2Times)) {
+  const out = [], base = new Date();
+  for (const day of [-1, 0, 1, 2]) for (const hm of parseTimes(m2Times)) {
     const [h, m] = hm.split(':').map(Number);
     const t0 = new Date(base.getFullYear(), base.getMonth(), base.getDate() + day, h, m).getTime();
     out.push({hm, t0, stops: M2_STOPS.map(([name, off]) => ({name, t: t0 + off * 60000}))});
   }
   return out.sort((a, b) => a.t0 - b.t0);
 }
-const clock = ms => new Date(ms).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
 const myFirst = tr => tr.stops.find((x, i) => i > 0 && x.name === myStop) || tr.stops[1];
 const myLast = tr => [...tr.stops].reverse().find((x, i) => i > 0 && x.name === myStop) || tr.stops[tr.stops.length - 2];
-// where is an M2 right now
 function m2Now() {
   const now = Date.now();
   const tr = m2Trips().find(x => x.t0 <= now && now <= x.stops[x.stops.length - 1].t);
@@ -454,26 +565,26 @@ function m2Now() {
   let i = 0; while (i < tr.stops.length - 1 && tr.stops[i + 1].t <= now) i++;
   return {tr, i, next: tr.stops[i + 1]};
 }
+const m2After = ms => m2Trips().find(x => x.t0 >= ms + WALK_MIN * 60000);
+const M2TAG = '<span class="ln" style="background:#111418">M2</span>';
+const REF = () => L('reference times, may change', 'Referenzzeiten, können sich ändern');
 
 function shuttleRow(where, j) {
   if (!TABS[st.tab].shuttle || !j) return '';
-  const legs = j.legs, last = legs[legs.length - 1], first = legs[0];
-  const tag = '<span class="ln" style="background:#111418">M2</span>';
   if (where === 'after' && !st.reversed) {
-    const ready = t(last.arrival || last.plannedArrival) + WALK_MIN * 60000;
-    const tr = m2Trips().find(x => x.t0 >= ready);
-    if (!tr) return `<li class="shut">${tag}<span><b>Tesla shuttle M2</b> → factory<small>No M2 in your saved times after this train. Check the times in the shuttle section below.</small></span></li>`;
+    const tr = m2After(jArr(j));
+    if (!tr) return `<li class="shut">${M2TAG}<span><b>Tesla shuttle M2</b><small>${L('No M2 in your saved times after this train.', 'Kein M2 in deinen gespeicherten Zeiten nach diesem Zug.')}</small></span></li>`;
     const me = myFirst(tr);
-    return `<li class="shut">${tag}<span><b>${clock(tr.t0)}</b> Tesla shuttle M2 from Tesla North · ${dur(t(last.arrival || last.plannedArrival), tr.t0)} to wait
-      <small>→ <b>${clock(me.t)}</b> ${esc(me.name)} · ${dur(tr.t0, me.t)} ride · reference times, may change</small></span></li>`;
+    return `<li class="shut">${M2TAG}<span><b>${clock(tr.t0)}</b> Tesla shuttle M2 ${L('from', 'ab')} Tesla North · ${dur(jArr(j), tr.t0)} ${L('to wait', 'Wartezeit')}
+      <small>→ <b>${clock(me.t)}</b> ${esc(me.name)} · ${dur(tr.t0, me.t)} ${L('ride', 'Fahrt')} · ${REF()}</small></span></li>`;
   }
   if (where === 'before' && st.reversed) {
-    const need = t(first.departure || first.plannedDeparture) - WALK_MIN * 60000;
+    const need = jDep(j) - WALK_MIN * 60000;
     const tr = m2Trips().filter(x => x.stops[x.stops.length - 1].t <= need).pop();
     if (!tr) return '';
     const me = myLast(tr), end = tr.stops[tr.stops.length - 1];
-    return `<li class="shut">${tag}<span><b>${clock(me.t)}</b> Tesla shuttle M2 from ${esc(me.name)}
-      <small>→ <b>${clock(end.t)}</b> Tesla North, then walk to the platform · reference times, may change</small></span></li>`;
+    return `<li class="shut">${M2TAG}<span><b>${clock(me.t)}</b> Tesla shuttle M2 ${L('from', 'ab')} ${esc(me.name)}
+      <small>→ <b>${clock(end.t)}</b> Tesla North, ${L('then walk to the platform', 'dann zum Bahnsteig')} · ${REF()}</small></span></li>`;
   }
   return '';
 }
@@ -482,91 +593,212 @@ function renderShuttle() {
   const sec = $('shutSec');
   sec.hidden = !TABS[st.tab].shuttle;
   if (sec.hidden) return;
-  const sel = $('myStop');
-  if (!sel.options.length) {
-    sel.innerHTML = [...new Set(M2_STOPS.slice(1, -1).map(x => x[0]))].map(n => `<option>${esc(n)}</option>`).join('');
-    sel.value = myStop;
-    $('shutTimes').value = parseTimes(m2Times).join(' ');
-  }
+  if (!$('shutTimes').value) $('shutTimes').value = parseTimes(m2Times).join(' ');
+  $('m2Mine').textContent = `${L('Your stop', 'Deine Haltestelle')}: ${myStop} (${L('change it in Settings', 'in den Einstellungen änderbar')})`;
   const n = m2Now();
-  $('shutNow').innerHTML = n ? `<div class="pos">M2 (${clock(n.tr.t0)}) is ${n.i === 0 && Date.now() < n.tr.stops[1].t - 60000 ? 'leaving Tesla North' : `between ${esc(n.tr.stops[n.i].name)} and ${esc(n.next.name)}`}<small>Next stop ${esc(n.next.name)} ${inTxt(n.next.t)} · estimated from the timetable</small></div>` : '';
+  $('shutNow').innerHTML = n ? `<div class="pos">M2 (${clock(n.tr.t0)}) ${n.i === 0 && Date.now() < n.tr.stops[1].t - 60000 ? L('is leaving Tesla North', 'fährt ab Tesla North') : `${L('is between', 'ist zwischen')} ${esc(n.tr.stops[n.i].name)} ${L('and', 'und')} ${esc(n.next.name)}`}<small>${L('Next stop', 'Nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)} · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
   const now = Date.now();
   const up = m2Trips().filter(x => x.t0 >= now - 60000).slice(0, 5);
   $('shutList').innerHTML = up.length ? up.map(tr => { const me = st.reversed ? myLast(tr) : myFirst(tr); return `<div class="dep">
-      <span class="tm">${clock(tr.t0)}</span><span class="ln" style="background:#111418">M2</span>
-      <span>${st.reversed ? `From ${esc(me.name)} at <b>${clock(me.t)}</b> → Tesla North ${clock(tr.stops[tr.stops.length - 1].t)}` : `${esc(me.name)} at <b>${clock(me.t)}</b>`}</span>
-      <span class="badge b-none">${inTxt(tr.t0)}</span></div>`; }).join('') : '<p class="empty">No more M2 times saved.</p>';
+      <span class="tm">${clock(tr.t0)}</span>${M2TAG}
+      <span>${st.reversed ? `${L('From', 'Ab')} ${esc(me.name)} <b>${clock(me.t)}</b> → Tesla North ${clock(tr.stops[tr.stops.length - 1].t)}` : `${esc(me.name)} <b>${clock(me.t)}</b>`}</span>
+      <span class="badge b-none">${inTxt(tr.t0)}</span></div>`; }).join('') : `<p class="empty">${L('No more M2 times saved.', 'Keine weiteren M2-Zeiten gespeichert.')}</p>`;
 }
-
-$('myStop').addEventListener('change', e => { myStop = e.target.value; try { localStorage.setItem('tc-mystop', myStop); } catch (x) {} render(); renderShuttle(); });
-$('shutSave').addEventListener('click', () => {
-  const list = parseTimes($('shutTimes').value);
-  if (!list.length) { $('shutMsg').textContent = 'No times found. Use HH:MM, for example 05:48.'; return; }
-  m2Times = list.join(' '); $('shutTimes').value = m2Times;
-  try { localStorage.setItem('tc-m2', m2Times); } catch (x) {}
-  $('shutMsg').textContent = `Saved ${list.length} times.`; render(); renderShuttle();
-});
-$('shutReset').addEventListener('click', () => {
-  m2Times = M2_DEFAULT; $('shutTimes').value = parseTimes(m2Times).join(' ');
-  try { localStorage.removeItem('tc-m2'); } catch (x) {}
-  $('shutMsg').textContent = 'Back to the reference times.'; render(); renderShuttle();
-});
-const isShuttle = l => /^(M\s?[1-3]|T\s?\d+)$/i.test((l && l.name) || '');
 
 function renderBoard(b) {
   const sec = $('boardSec');
   if (!b) { sec.hidden = true; return; }
   sec.hidden = false;
-  $('boardTitle').textContent = `Live buses & shuttles at ${b.at}`;
+  $('boardTitle').textContent = `${L('Live buses & shuttles at', 'Live-Busse & Shuttles in')} ${b.at}`;
   $('board').innerHTML = b.list.length ? b.list.map(d => `<div class="dep">
       <span class="tm">${fmt(d.plannedWhen || d.when)}${late(d.delay)}</span>
       <span class="ln" style="background:${productColor(d.line)}">${esc(d.line ? d.line.name : '?')}</span>
-      <span>${isShuttle(d.line) ? '<b>Tesla shuttle</b> · ' : ''}${esc(d.direction)}${d.platform ? `<small style="display:block;color:var(--mute);font-size:14px">Stop/Pl. ${esc(d.platform)}</small>` : ''}</span>
-      ${d.cancelled ? '<span class="badge b-bad">Cancelled</span>' : delayBadge(d.delay, false)}
-    </div>`).join('') : '<p class="empty">No buses or shuttles in the next 60 minutes.</p>';
+      <span>${isShuttle(d.line) ? '<b>Tesla shuttle</b> · ' : ''}${esc(d.direction)}${d.platform ? `<small style="display:block;color:var(--mute);font-size:14px">${L('Stop/Pl.', 'Steig/Gl.')} ${esc(d.platform)}</small>` : ''}</span>
+      ${d.cancelled ? `<span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : delayBadge(d.delay, false)}
+    </div>`).join('') : `<p class="empty">${L('No buses or shuttles in the next 60 minutes.', 'Keine Busse oder Shuttles in den nächsten 60 Minuten.')}</p>`;
 }
 
-/* ---------- map ---------- */
+/* ================= shift planner ================= */
+function shiftTime() {
+  if (!/^\d\d:\d\d$/.test(cfg.shift)) return null;
+  const [h, m] = cfg.shift.split(':').map(Number), d = new Date();
+  let ms = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
+  if (ms < Date.now() - 15 * 60000) ms += 86400000; // shift already started: plan the next one
+  return ms;
+}
+
+async function buildPlan(base, S) {
+  const shiftMs = shiftTime();
+  if (!shiftMs || st.reversed) return null;
+  const target = shiftMs - cfg.early * 60000;
+  // the latest M2 that still reaches my stop in time
+  const tr = m2Trips().filter(x => myFirst(x).t <= target && x.t0 > Date.now() - 60 * 60000).pop();
+  const needArr = tr ? tr.t0 - WALK_MIN * 60000 : target - 15 * 60000;
+  const e = ends(S, 're', false);
+  const url = journeysURL(base, e, `&arrival=${enc(new Date(needArr).toISOString())}`).replace('results=6', 'results=4');
+  let js = [];
+  try { js = (await getJSON(url)).journeys || []; } catch (err) { return {shiftMs, tr, needArr, error: true}; }
+  const re = js.filter(j => j.legs.some(l => !l.walking && l.line && /^(RE|RB)/i.test(l.line.name || '')));
+  const pool = (re.length ? re : js).filter(j => !isNaN(jArr(j)));
+  // planned arrival must fit; pick the latest such journey
+  const fits = pool.filter(j => { const l = j.legs[j.legs.length - 1]; return t(l.plannedArrival || l.arrival) <= needArr + 60000; });
+  const byDep = (a, b) => jDep(a) - jDep(b);
+  const okFits = fits.filter(x => !jCancelled(x)).sort(byDep);
+  const latestFit = fits.slice().sort(byDep).pop();
+  // if the usual (latest) train is cancelled, fall back to the latest one that still runs
+  const j = okFits.length ? okFits[okFits.length - 1] : (latestFit || pool.slice().sort(byDep).pop() || null);
+  const earlier = !!(j && latestFit && j !== latestFit);
+  if (!j) return {shiftMs, tr, needArr, none: true};
+  const walkHome = st.fromMe ? 0 : cfg.homeWalk;
+  const leaveBy = jDep(j) - walkHome * 60000;
+  const missesBus = jArr(j) > needArr + 60000; // live delay breaks the M2 connection
+  const broken = jCancelled(j) || jDelayMin(j) >= DISRUPT_MIN || missesBus;
+  const leg = jMainLeg(j);
+  return {shiftMs, tr, needArr, j, leaveBy, broken, missesBus, earlier, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
+}
+
+function renderPlan() {
+  const box = $('plan');
+  const p = st.plan;
+  if (!p) { box.innerHTML = ''; return; }
+  const shiftTxt = `${L('Your', 'Deine')} ${clock(p.shiftMs)} ${L('shift', 'Schicht')} · ${esc(myStop)}${new Date(p.shiftMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : ''}`;
+  if (p.error || p.none) { box.innerHTML = `<div class="plancard"><div class="k">${shiftTxt}</div><p>${L('Could not find a train for this shift yet. Try again in a moment.', 'Noch kein Zug für diese Schicht gefunden. Gleich erneut versuchen.')}</p></div>`; return; }
+  const j = p.j, tr = p.tr;
+  const steps = [];
+  if (!st.fromMe && cfg.homeWalk) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${cfg.homeWalk} min ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
+  for (const l of j.legs) {
+    if (l.walking) { steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(t(l.departure), t(l.arrival))} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`); continue; }
+    steps.push(`<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small></span></li>`);
+  }
+  let atStop = NaN;
+  if (tr) { const me = myFirst(tr); atStop = me.t; steps.push(`<li>${M2TAG}<span><b>${clock(tr.t0)}</b> Tesla North<small>→ ${clock(me.t)} ${esc(me.name)} · ${REF()}</small></span></li>`); }
+  const spare = Math.round((p.shiftMs - atStop) / 60000);
+  const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`)}</span>`);
+  box.innerHTML = `<div class="plancard">
+    <div class="k">${shiftTxt}</div>
+    <div class="big">${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span></div>
+    ${status}
+    <ol>${steps.join('')}</ol>
+    <div class="btns"><button type="button" id="planShare">${L('Share my trip', 'Fahrt teilen')}</button><button type="button" id="planEdit">${L('Change shift', 'Schicht ändern')}</button></div>
+  </div>`;
+}
+
+/* ================= disruption warning & backup ================= */
+async function checkDisruption(base, S) {
+  // watch the planned trip if there is one, otherwise the next RE1 in the list
+  let j = st.plan && st.plan.j, why = '';
+  if (!j && st.tab === 're' && !st.reversed) j = (st.items.find(x => jDep(x.j) > Date.now() - 60000) || {}).j;
+  if (!j) { st.backup = null; return; }
+  const cancelled = jCancelled(j), d = jDelayMin(j);
+  if (cancelled) why = L('is cancelled', 'fällt aus');
+  else if (d >= DISRUPT_MIN) why = L(`is ${d} min late`, `hat ${d} Min. Verspätung`);
+  else if (st.plan && st.plan.j === j && st.plan.missesBus) why = L('is late and misses your M2', 'ist zu spät für deinen M2');
+  if (!why) { st.backup = null; return; }
+  const leg = jMainLeg(j);
+  const e = ends(S, 'best', false);
+  let extra = '';
+  if (st.plan && st.plan.needArr) extra = `&arrival=${enc(new Date(st.plan.needArr + 20 * 60000).toISOString())}`;
+  let alt = null;
+  try {
+    const js = (await getJSON(journeysURL(base, e, extra))).journeys || [];
+    alt = js.filter(x => !jCancelled(x) && jDep(x) > Date.now() && !(jMainLeg(x) && leg && jMainLeg(x).tripId === leg.tripId)).sort((a, b) => jArr(a) - jArr(b))[0] || null;
+  } catch (err) {}
+  st.backup = {j, leg, why, alt};
+}
+
+function renderBanner() {
+  const b = st.backup, box = $('banner');
+  if (!b) { box.innerHTML = ''; return; }
+  const name = `${esc(b.leg && b.leg.line ? b.leg.line.name : L('Your train', 'Dein Zug'))} ${fmt(b.leg && b.leg.plannedDeparture)}`;
+  const alt = b.alt;
+  const altHtml = alt ? `<div class="bk"><b>${L('Backup', 'Alternative')}: ${clock(jDep(alt))} → ${clock(jArr(alt))}</b>
+      <small>${alt.legs.filter(l => !l.walking).map(l => `${esc(l.line && l.line.name)} ${fmt(l.plannedDeparture)} ${esc(l.origin && l.origin.name)}`).join(' → ')}</small></div>`
+    : `<div class="bk">${L('No backup found right now. Check the “Other ways” tab.', 'Gerade keine Alternative gefunden. Siehe Tab „Andere Wege“.')}</div>`;
+  box.innerHTML = `<div class="alert" role="alert"><b>${name} ${b.why}</b>${altHtml}</div>`;
+}
+
+/* ================= alerts ================= */
+async function notify(title, body, tag) {
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
+  toast(`${title} — ${body}`);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) reg.showNotification(title, {body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [300, 150, 300]});
+    else new Notification(title, {body, tag, icon: 'icons/icon-192.png'});
+  } catch (e) {}
+}
+function once(key) { if (notified[key]) return false; notified[key] = Date.now(); for (const k in notified) if (Date.now() - notified[k] > 2 * 86400000) delete notified[k]; store.set('tc-notified', JSON.stringify(notified)); return true; }
+
+function checkAlerts() {
+  if (!cfg.alerts) return;
+  const p = st.plan, now = Date.now();
+  if (p && p.leaveBy && !p.error && !p.none) {
+    const leg = jMainLeg(p.j), what = `${leg && leg.line ? leg.line.name : ''} ${clock(jDep(p.j))} ${L('from', 'ab')} ${p.j.legs[0].origin ? p.j.legs[0].origin.name : ''}`;
+    if (now >= p.leaveBy - 10 * 60000 && now < p.leaveBy - 60000 && once(p.key + '|10')) notify(L('Leave in 10 min', 'In 10 Min. losgehen'), what, 'leave');
+    if (now >= p.leaveBy - 60000 && now < p.leaveBy + 5 * 60000 && once(p.key + '|0')) notify(L('Leave now', 'Jetzt losgehen'), what, 'leave');
+  }
+  const b = st.backup;
+  if (b && b.leg && once(`dis|${b.leg.tripId || b.leg.plannedDeparture}|${b.why}`)) {
+    notify(`${b.leg.line ? b.leg.line.name : ''} ${fmt(b.leg.plannedDeparture)} ${b.why}`, b.alt ? `${L('Backup', 'Alternative')}: ${clock(jDep(b.alt))} → ${clock(jArr(b.alt))}` : L('Open the app for other ways', 'App öffnen für andere Wege'), 'disrupt');
+  }
+}
+
+/* ================= share ================= */
+function shareText(j) {
+  const leg = jMainLeg(j), d = jDelayMin(j);
+  const lines = [];
+  lines.push(L(`I'm taking the ${leg && leg.line ? leg.line.name : 'train'} at ${clock(jDep(j))} from ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `Ich nehme den ${leg && leg.line ? leg.line.name : 'Zug'} um ${clock(jDep(j))} ab ${j.legs[0].origin ? j.legs[0].origin.name : ''}`) + (jCancelled(j) ? L(' (cancelled!)', ' (fällt aus!)') : d > 0 ? L(` (+${d} min late)`, ` (+${d} Min. Verspätung)`) : L(' (on time)', ' (pünktlich)')) + '.');
+  const last = j.legs[j.legs.length - 1];
+  lines.push(L(`Arriving ${last.destination ? last.destination.name : ''} at ${clock(jArr(j))}`, `Ankunft ${last.destination ? last.destination.name : ''} um ${clock(jArr(j))}`) + '.');
+  if (TABS[st.tab].shuttle && !st.reversed) { const tr = m2After(jArr(j)); if (tr) { const me = myFirst(tr); lines.push(L(`Then Tesla shuttle M2 at ${clock(tr.t0)}, at ${me.name} about ${clock(me.t)}.`, `Dann Tesla-Shuttle M2 um ${clock(tr.t0)}, an ${me.name} ca. ${clock(me.t)}.`)); } }
+  return lines.join(' ');
+}
+async function shareTrip(j) {
+  const text = shareText(j), url = location.href.split('#')[0];
+  if (navigator.share) { try { await navigator.share({title: L('My trip', 'Meine Fahrt'), text, url}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast(L('Trip copied — paste it into any chat', 'Fahrt kopiert – in einen Chat einfügen')); }
+  catch (e) { window.location.href = `https://wa.me/?text=${enc(text + ' ' + url)}`; }
+}
+
+/* ================= map ================= */
 let map = null, L_route = null, L_radar = null, L_keys = null, trainM = null, meM = null;
 function initMap() {
-  if (!window.L) { $('mapNote').textContent = 'Map unavailable offline'; return; }
+  if (!window.L) return;
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  map = L.map('map', {zoomControl: true, attributionControl: true}).setView([52.45, 13.66], 11);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', className: dark ? 'dark-tiles' : ''
+  map = window.L.map('map', {zoomControl: true, attributionControl: true}).setView([52.45, 13.66], 11);
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', className: dark ? 'dark-tiles' : ''
   }).addTo(map);
   const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
   map.on('zoomend', near); near();
-  L_radar = L.layerGroup().addTo(map);
-  L_route = L.layerGroup().addTo(map);
-  L_keys = L.layerGroup().addTo(map);
-  $('mapNote').textContent = 'Blue = your train · dashed = Tesla shuttle bus · dots = all trains & buses now';
+  L_radar = window.L.layerGroup().addTo(map);
+  L_route = window.L.layerGroup().addTo(map);
+  L_keys = window.L.layerGroup().addTo(map);
 }
-
-// Gigafactory main area, used when the feed has no Tesla stop
-const FACTORY = [52.3937, 13.7880];
-const teslaPt = S => S && S.tesla && S.tesla.lat ? [S.tesla.lat, S.tesla.lon] : FACTORY;
+const LL = () => window.L;
 
 function drawKeys(S) {
   if (!map) return;
   L_keys.clearLayers();
-  // Tesla shuttle bus (M1-M3): Fangschleuse station -> factory
   if (S.fang && S.fang.lat) {
-    const a = [S.fang.lat, S.fang.lon], b = FACTORY; // M2 starts at Tesla North, next to the station, and loops the factory
-    L.polyline([a, b], {color: '#111418', weight: 5, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
-    L.polyline([a, b], {color: '#fff', weight: 2, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
-    L.circleMarker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {radius: 1, opacity: 0, fillOpacity: 0})
+    const a = [S.fang.lat, S.fang.lon], b = FACTORY;
+    LL().polyline([a, b], {color: '#111418', weight: 5, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
+    LL().polyline([a, b], {color: '#fff', weight: 2, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
+    LL().circleMarker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {radius: 1, opacity: 0, fillOpacity: 0})
       .bindTooltip('Tesla shuttle M2', {permanent: true, direction: 'right', className: 'key near shut', offset: [6, 0]}).addTo(L_keys);
-    L.circleMarker(b, {radius: 9, color: '#fff', weight: 3, fillColor: '#e6261f', fillOpacity: 1})
+    LL().circleMarker(b, {radius: 9, color: '#fff', weight: 3, fillColor: '#e6261f', fillOpacity: 1})
       .bindTooltip('Tesla Gigafactory', {permanent: true, direction: 'bottom', className: 'key', offset: [0, 8]}).addTo(L_keys);
     const n = m2Now();
-    if (n) L.marker(n.i === 0 || n.i === n.tr.stops.length - 2 && Date.now() > n.next.t - 120000 ? a : b, {icon: L.divIcon({className: '', html: '<div class="trainpin" style="background:#111418">M2</div>', iconSize: [40, 26], iconAnchor: [20, 30]}), zIndexOffset: 900}).bindTooltip(`M2 ${clock(n.tr.t0)}: next ${esc(n.next.name)} ${inTxt(n.next.t)}`).addTo(L_keys);
+    if (n) LL().marker(n.i === 0 || (n.i === n.tr.stops.length - 2 && Date.now() > n.next.t - 120000) ? a : b, {icon: LL().divIcon({className: '', html: '<div class="trainpin" style="background:#111418">M2</div>', iconSize: [40, 26], iconAnchor: [20, 30]}), zIndexOffset: 900}).bindTooltip(`M2 ${clock(n.tr.t0)}: ${L('next', 'nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)}`).addTo(L_keys);
   }
-  for (const k of ['osk', 'erk', 'fang']) {
-    const s = S[k];
+  const keys = [['erk', S.erk, PLACES.erk.label, true], ['fang', S.fang, PLACES.fang.label, true]];
+  const home = cfg.home && cfg.home.lat ? cfg.home : S.osk;
+  if (home) keys.unshift(['home', home, cfg.home ? cfg.home.name : PLACES.osk.label, false]);
+  for (const [, s, label, near] of keys) {
     if (!s || !s.lat) continue;
-    L.circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
-      .bindTooltip(esc(PLACES[k].label), {permanent: true, direction: 'top', className: k === 'osk' ? 'key' : 'key near', offset: [0, -6]}).addTo(L_keys);
+    LL().circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
+      .bindTooltip(esc(label), {permanent: true, direction: 'top', className: near ? 'key near' : 'key', offset: [0, -6]}).addTo(L_keys);
   }
 }
 
@@ -575,9 +807,8 @@ function drawRadar(moves) {
   L_radar.clearLayers();
   for (const m of moves.slice(0, 200)) {
     if (!m.location || !m.location.latitude) continue;
-    const name = m.line ? m.line.name : '';
-    L.circleMarker([m.location.latitude, m.location.longitude], {radius: 5, weight: 1.5, color: '#fff', fillColor: productColor(m.line).replace('var(--red)', '#e6261f').replace('var(--green)', '#008d4f').replace('var(--bus)', '#a5027d'), fillOpacity: .95})
-      .bindTooltip(`${esc(name)} → ${esc(m.direction)}`).addTo(L_radar);
+    LL().circleMarker([m.location.latitude, m.location.longitude], {radius: 5, weight: 1.5, color: '#fff', fillColor: productColor(m.line), fillOpacity: .95})
+      .bindTooltip(`${esc(m.line ? m.line.name : '')} → ${esc(m.direction)}`).addTo(L_radar);
   }
 }
 
@@ -589,24 +820,21 @@ function drawSelected(fit) {
   if (!item || !item.trip || !item.trip.stopovers) return;
   const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
-  const col = productColor(item.leg.line).replace('var(--red)', '#e6261f').replace('var(--green)', '#008d4f').replace('var(--bus)', '#a5027d');
-  if (pts.length > 1) L.polyline(pts, {color: col, weight: 5, opacity: .8}).addTo(L_route);
-  s.forEach(x => L.circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 4, color: col, weight: 2, fillColor: '#fff', fillOpacity: 1})
+  const col = productColor(item.leg.line);
+  if (pts.length > 1) LL().polyline(pts, {color: col, weight: 5, opacity: .8}).addTo(L_route);
+  s.forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 4, color: col, weight: 2, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
-  if (ll) {
-    trainM = L.marker(ll, {icon: L.divIcon({className: '', html: `<div class="trainpin">${esc(item.leg.line ? item.leg.line.name : 'Train')}</div>`, iconSize: [48, 26], iconAnchor: [24, 13]}), zIndexOffset: 1000}).addTo(map);
-  }
+  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="trainpin">${esc(item.leg.line ? item.leg.line.name : 'Train')}</div>`, iconSize: [48, 26], iconAnchor: [24, 13]}), zIndexOffset: 1000}).addTo(map);
   if (fit && pts.length) {
-    // zoom to your part of the trip (from where the train is now to where you get off), not the whole line
     const oi = s.findIndex(x => sameStop(x.stop, item.leg.origin));
     const di = s.findIndex(x => sameStop(x.stop, item.leg.destination));
     const p = position(s);
     const a = Math.max(0, Math.min(p ? p.i : 0, oi >= 0 ? oi : 0));
     const z = di >= 0 ? di : s.length - 1;
     const seg = pts.slice(a, Math.max(a + 1, z) + 1);
-    const b = L.latLngBounds(seg.length > 1 ? seg : pts);
-    { const S = stops[st.base]; if (S && S.osk && S.osk.lat) b.extend([S.osk.lat, S.osk.lon]); b.extend(teslaPt(S)); }
+    const b = LL().latLngBounds(seg.length > 1 ? seg : pts);
+    b.extend(FACTORY);
     if (ll) b.extend(ll);
     if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
     map.fitBounds(b, {padding: [30, 30]});
@@ -616,60 +844,114 @@ function drawSelected(fit) {
 function drawMe() {
   if (!map) return;
   if (meM) { meM.remove(); meM = null; }
-  if (st.me) meM = L.marker([st.me.lat, st.me.lon], {icon: L.divIcon({className: '', html: '<div class="mepin"></div>', iconSize: [18, 18], iconAnchor: [9, 9]})}).bindTooltip('You').addTo(map);
+  if (st.me) meM = LL().marker([st.me.lat, st.me.lon], {icon: LL().divIcon({className: '', html: '<div class="mepin"></div>', iconSize: [18, 18], iconAnchor: [9, 9]})}).bindTooltip(L('You', 'Du')).addTo(map);
 }
 
-/* ---------- refresh loop ---------- */
+/* ================= refresh loop ================= */
 async function refresh() {
   if (st.busy) return;
   st.busy = true;
-  $('status').textContent = 'Updating…';
+  $('status').textContent = L('Updating…', 'Aktualisiere…');
   let err = null;
   for (const base of BASES) {
     try {
       const {js, S} = await loadJourneys(base);
       const items = await Promise.all(js.slice(0, 5).map(async (j, i) => {
-        const leg = j.legs.find(l => !l.walking && isTrain(l.line)) || j.legs.find(l => !l.walking);
+        const leg = jMainLeg(j);
         const trip = leg && leg.tripId && i < 4 ? await loadTrip(base, leg.tripId) : null;
         return {j, trip, leg};
       }));
-      const [board, radar] = await Promise.all([loadBoard(base, S), loadRadar(base)]);
-      st.items = items; st.base = base;
+      const [board, radar, plan] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S)]);
+      st.items = items; st.base = base; st.plan = plan;
+      await checkDisruption(base, S);
       const firstSel = !st.sel || !items.some(x => x.leg && x.leg.tripId === st.sel);
       if (firstSel) st.sel = (items.find(x => x.trip) || {}).leg?.tripId || null;
-      render(); renderBoard(board); renderShuttle();
+      render(); renderBoard(board); renderShuttle(); renderPlan(); renderBanner();
       drawKeys(S); drawRadar(radar); drawSelected(firstSel || st.fitted !== st.sel); st.fitted = st.sel; drawMe();
-      setNames(S);
-      $('status').textContent = `Updated ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} live feed`;
+      setNames(S); checkAlerts();
+      $('status').textContent = `${L('Updated', 'Aktualisiert')} ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
       err = null;
       break;
     } catch (e) { err = e; }
   }
-  if (err) $('status').textContent = `Couldn't load live data (${err.message}). Retrying in 30 s.`;
+  if (err) $('status').textContent = `${L("Couldn't load live data", 'Live-Daten nicht ladbar')} (${err.message}). ${L('Retrying in 30 s.', 'Neuer Versuch in 30 s.')}`;
   st.busy = false;
 }
 
 function setNames(S) {
-  const home = st.fromMe && st.me ? 'My location' : 'Berlin Ostkreuz';
-  const work = TABS[st.tab].dest ? 'Fangschleuse + Tesla shuttle' : S && S.tesla ? 'Tesla Gigafactory' : 'Fangschleuse (Tesla)';
-  const via = TABS[st.tab].via ? ` via ${PLACES[TABS[st.tab].via].label}` : '';
+  const home = homeName();
+  const work = TABS[st.tab].dest ? L('Fangschleuse + Tesla shuttle', 'Fangschleuse + Tesla-Shuttle') : S && S.tesla ? 'Tesla Gigafactory' : 'Fangschleuse (Tesla)';
+  const via = TABS[st.tab].via ? ` ${L('via', 'über')} ${PLACES[TABS[st.tab].via].label}` : '';
   $('fromName').textContent = st.reversed ? work : home;
   $('toName').textContent = (st.reversed ? home : work) + via;
 }
 
 function setTab(tab) {
   st.tab = tab; st.sel = null;
-  try { localStorage.setItem('tc-tab', tab); } catch (e) {}
+  store.set('tc-tab', tab);
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
   $('list').innerHTML = ''; $('boardSec').hidden = true; renderShuttle();
   setNames(stops[st.base]); refresh();
 }
 
-/* ---------- events ---------- */
+/* ================= settings ================= */
+function fillSettings() {
+  $('lang').value = lang;
+  $('homeWalk').value = cfg.homeWalk;
+  $('shift').value = cfg.shift;
+  $('early').value = cfg.early;
+  $('alerts').checked = cfg.alerts;
+  $('myStop').innerHTML = [...new Set(M2_STOPS.slice(1, -1).map(x => x[0]))].map(n => `<option>${esc(n)}</option>`).join('');
+  $('myStop').value = myStop;
+  $('homeNow').textContent = `${L('Now', 'Jetzt')}: ${cfg.home ? cfg.home.name : 'Berlin Ostkreuz'}`;
+}
+function openSettings(show) {
+  $('settings').hidden = !show;
+  $('setBtn').setAttribute('aria-expanded', show ? 'true' : 'false');
+  if (show) { fillSettings(); $('settings').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+}
+$('setBtn').addEventListener('click', () => openSettings($('settings').hidden));
+$('setClose').addEventListener('click', () => { openSettings(false); refresh(); });
+$('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderBanner(); setNames(stops[st.base]); });
+$('homeWalk').addEventListener('change', e => { cfg.homeWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-homewalk', String(cfg.homeWalk)); });
+$('shift').addEventListener('change', e => { cfg.shift = e.target.value || ''; store.set('tc-shift', cfg.shift || null); });
+$('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-early', String(cfg.early)); });
+$('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });
+$('alerts').addEventListener('change', async e => {
+  cfg.alerts = e.target.checked; store.set('tc-alerts', cfg.alerts ? '1' : '0');
+  if (cfg.alerts && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
+  $('alertMsg').textContent = !cfg.alerts ? '' : !('Notification' in window) ? L('This browser only vibrates and shows a message while the app is open.', 'Dieser Browser vibriert nur und zeigt eine Meldung, solange die App offen ist.') : Notification.permission === 'granted' ? L('Alerts on. Keep the app open or installed in the background.', 'Alarm an. App offen oder im Hintergrund lassen.') : L('Notifications are blocked — allow them in your browser settings. The app will still vibrate while open.', 'Benachrichtigungen blockiert – in den Browser-Einstellungen erlauben. Die App vibriert trotzdem, solange sie offen ist.');
+});
+$('testAlert').addEventListener('click', async () => {
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
+  notify(L('Test alert', 'Testalarm'), L('This is how your leave-now alert looks.', 'So sieht dein Losgeh-Alarm aus.'), 'test');
+});
+$('homeFind').addEventListener('click', async () => {
+  const q = $('homeQ').value.trim();
+  const box = $('homeRes');
+  if (!q) return;
+  box.textContent = L('Searching…', 'Suche…');
+  try {
+    const res = await getJSON(`${st.base || BASES[0]}/locations?query=${enc(q)}&results=6&poi=false&addresses=false`);
+    const list = (Array.isArray(res) ? res : []).filter(x => x.type === 'stop' || x.type === 'station');
+    box.innerHTML = list.length ? list.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name)}</button>`).join('') + `<button type="button" data-i="reset">${L('Back to Ostkreuz', 'Zurück zu Ostkreuz')}</button>` : L('No stops found.', 'Keine Haltestellen gefunden.');
+    box.onclick = e => {
+      const b = e.target.closest('button[data-i]'); if (!b) return;
+      if (b.dataset.i === 'reset') cfg.home = null;
+      else { const x = list[+b.dataset.i]; cfg.home = {id: x.id, name: x.name, lat: x.location && x.location.latitude, lon: x.location && x.location.longitude}; }
+      store.set('tc-home', cfg.home ? JSON.stringify(cfg.home) : null);
+      box.innerHTML = ''; $('homeQ').value = ''; fillSettings(); setNames(stops[st.base]); st.sel = null; refresh();
+      toast(`${L('Home stop', 'Heimat-Haltestelle')}: ${cfg.home ? cfg.home.name : 'Berlin Ostkreuz'}`);
+    };
+  } catch (e) { box.textContent = L('Search failed. Check your connection.', 'Suche fehlgeschlagen. Verbindung prüfen.'); }
+});
+$('homeQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('homeFind').click(); } });
+
+/* ================= events ================= */
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
 $('swap').addEventListener('click', () => {
   st.reversed = !st.reversed; st.sel = null;
-  try { localStorage.setItem('tc-rev', st.reversed ? '1' : '0'); } catch (e) {}
+  store.set('tc-rev', st.reversed ? '1' : '0');
   setNames(stops[st.base]); $('list').innerHTML = ''; refresh();
 });
 $('refresh').addEventListener('click', refresh);
@@ -680,34 +962,49 @@ $('list').addEventListener('click', e => {
     if (it && it.leg) { st.sel = it.leg.tripId; render(); drawSelected(true); st.fitted = st.sel; $('mapBox').scrollIntoView({behavior: 'smooth', block: 'start'}); }
     return;
   }
+  const sh = e.target.closest('[data-share]');
+  if (sh) { const it = st.items[+sh.dataset.share]; if (it) shareTrip(it.j); return; }
   const s = e.target.closest('[data-stops]');
   if (s) { const id = s.dataset.stops; st.open.has(id) ? st.open.delete(id) : st.open.add(id); render(); }
+});
+$('plan').addEventListener('click', e => {
+  if (e.target.id === 'planShare' && st.plan && st.plan.j) shareTrip(st.plan.j);
+  if (e.target.id === 'planEdit') { openSettings(true); $('shift').focus(); }
+});
+$('shutSave').addEventListener('click', () => {
+  const list = parseTimes($('shutTimes').value);
+  if (!list.length) { $('shutMsg').textContent = L('No times found. Use HH:MM, for example 05:48.', 'Keine Zeiten gefunden. Format HH:MM, z. B. 05:48.'); return; }
+  m2Times = list.join(' '); $('shutTimes').value = m2Times; store.set('tc-m2', m2Times);
+  $('shutMsg').textContent = L(`Saved ${list.length} times.`, `${list.length} Zeiten gespeichert.`); render(); renderShuttle(); refresh();
+});
+$('shutReset').addEventListener('click', () => {
+  m2Times = M2_DEFAULT; $('shutTimes').value = parseTimes(m2Times).join(' '); store.set('tc-m2', null);
+  $('shutMsg').textContent = L('Back to the reference times.', 'Zurück zu den Referenzzeiten.'); render(); renderShuttle(); refresh();
 });
 
 $('meBtn').addEventListener('click', () => {
   if (st.fromMe) {
-    st.fromMe = false; $('meBtn').setAttribute('aria-pressed', 'false'); $('meBtn').textContent = 'Use my location'; $('meInfo').textContent = '';
+    st.fromMe = false; $('meBtn').setAttribute('aria-pressed', 'false'); $('meBtn').textContent = TXT.useMe[lang === 'de' ? 1 : 0]; $('meInfo').textContent = '';
     setNames(stops[st.base]); refresh(); return;
   }
-  if (!navigator.geolocation) { $('meInfo').textContent = 'Location is not available in this browser.'; return; }
-  $('meInfo').textContent = 'Finding your location…';
+  if (!navigator.geolocation) { $('meInfo').textContent = L('Location is not available in this browser.', 'Standort ist in diesem Browser nicht verfügbar.'); return; }
+  $('meInfo').textContent = L('Finding your location…', 'Suche deinen Standort…');
   navigator.geolocation.getCurrentPosition(async p => {
     st.me = {lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5)};
-    st.fromMe = true; $('meBtn').setAttribute('aria-pressed', 'true'); $('meBtn').textContent = 'From Ostkreuz instead';
-    $('meInfo').textContent = 'Routes now start from where you are.';
+    st.fromMe = true; $('meBtn').setAttribute('aria-pressed', 'true'); $('meBtn').textContent = L('Plan from home instead', 'Stattdessen ab zu Hause');
+    $('meInfo').textContent = L('Routes now start from where you are.', 'Routen starten jetzt an deinem Standort.');
     drawMe(); setNames(stops[st.base]); st.sel = null; refresh();
     try {
-      const base = st.base || BASES[0];
-      const near = await getJSON(`${base}/locations/nearby?latitude=${st.me.lat}&longitude=${st.me.lon}&results=1&distance=2000&poi=false`);
+      const near = await getJSON(`${st.base || BASES[0]}/locations/nearby?latitude=${st.me.lat}&longitude=${st.me.lon}&results=1&distance=2000&poi=false`);
       const n = Array.isArray(near) ? near[0] : null;
-      if (n) $('meInfo').textContent = `Nearest stop: ${n.name}${n.distance != null ? ` (${n.distance} m)` : ''}. Routes start from your location.`;
+      if (n) $('meInfo').textContent = `${L('Nearest stop', 'Nächste Haltestelle')}: ${n.name}${n.distance != null ? ` (${n.distance} m)` : ''}.`;
     } catch (e) {}
   }, err => {
-    $('meInfo').textContent = err.code === 1 ? 'Location permission was denied — allow it in your browser settings to plan from where you are.' : 'Could not get your location. Try again outdoors or with GPS on.';
+    $('meInfo').textContent = err.code === 1 ? L('Location permission was denied — allow it in your browser settings.', 'Standortzugriff verweigert – in den Browser-Einstellungen erlauben.') : L('Could not get your location. Try again with GPS on.', 'Standort nicht ermittelbar. Mit GPS erneut versuchen.');
   }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
 });
 
-/* ---------- install as app ---------- */
+/* ================= install as app ================= */
 let deferred = null;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -718,18 +1015,18 @@ $('install').addEventListener('click', async () => {
   if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) {} deferred = null; $('install').hidden = true; }
   else { const h = $('iosHint'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; }
 });
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+/* ================= start ================= */
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === st.tab ? 'true' : 'false');
 initMap();
+applyLang();
 setNames();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
-// keep countdowns fresh between data refreshes
-setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); } }, 20000);
+// countdowns and alerts between data refreshes (alerts also run in the background while the app is open)
+setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); } checkAlerts(); }, 20000);
 // move the train marker smoothly between refreshes
 setInterval(() => { if (!document.hidden && trainM) { const it = st.items.find(x => x.leg && x.leg.tripId === st.sel); const ll = it && trainLatLng(it.trip); if (ll) trainM.setLatLng(ll); } }, 5000);
 }

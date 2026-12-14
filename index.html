@@ -68,6 +68,7 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .trainpin{background:var(--blue);color:#fff;font:800 12px/1 Figtree,system-ui,sans-serif;padding:6px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 0 0 6px rgba(10,92,255,.25);white-space:nowrap;text-align:center}
 .mepin{width:18px;height:18px;border-radius:50%;background:#111418;border:3px solid #fff;box-shadow:0 0 0 6px rgba(17,20,24,.2)}
 .leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
+.leaflet-tooltip.shut{background:#111418;color:#fff;border-color:#111418}
 #map.far .leaflet-tooltip.near{display:none}
 .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
 </style>
@@ -441,13 +442,27 @@ function initMap() {
   L_radar = L.layerGroup().addTo(map);
   L_route = L.layerGroup().addTo(map);
   L_keys = L.layerGroup().addTo(map);
-  $('mapNote').textContent = 'Blue = your train · dots = all trains & buses now';
+  $('mapNote').textContent = 'Blue = your train · dashed = Tesla shuttle bus · dots = all trains & buses now';
 }
+
+// Gigafactory main area, used when the feed has no Tesla stop
+const FACTORY = [52.3937, 13.7880];
+const teslaPt = S => S && S.tesla && S.tesla.lat ? [S.tesla.lat, S.tesla.lon] : FACTORY;
 
 function drawKeys(S) {
   if (!map) return;
   L_keys.clearLayers();
-  for (const k of ['osk', 'erk', 'fang', 'tesla']) {
+  // Tesla shuttle bus (M1-M3): Fangschleuse station -> factory
+  if (S.fang && S.fang.lat) {
+    const a = [S.fang.lat, S.fang.lon], b = teslaPt(S);
+    L.polyline([a, b], {color: '#111418', weight: 5, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
+    L.polyline([a, b], {color: '#fff', weight: 2, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
+    L.circleMarker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {radius: 1, opacity: 0, fillOpacity: 0})
+      .bindTooltip('Tesla shuttle bus M1–M3', {permanent: true, direction: 'right', className: 'key near shut', offset: [6, 0]}).addTo(L_keys);
+    L.circleMarker(b, {radius: 9, color: '#fff', weight: 3, fillColor: '#e6261f', fillOpacity: 1})
+      .bindTooltip('Tesla Gigafactory', {permanent: true, direction: 'bottom', className: 'key', offset: [0, 8]}).addTo(L_keys);
+  }
+  for (const k of ['osk', 'erk', 'fang']) {
     const s = S[k];
     if (!s || !s.lat) continue;
     L.circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
@@ -491,7 +506,7 @@ function drawSelected(fit) {
     const z = di >= 0 ? di : s.length - 1;
     const seg = pts.slice(a, Math.max(a + 1, z) + 1);
     const b = L.latLngBounds(seg.length > 1 ? seg : pts);
-    for (const k of ['osk', 'tesla']) { const S = stops[st.base]; if (S && S[k] && S[k].lat) b.extend([S[k].lat, S[k].lon]); }
+    { const S = stops[st.base]; if (S && S.osk && S.osk.lat) b.extend([S.osk.lat, S.osk.lon]); b.extend(teslaPt(S)); }
     if (ll) b.extend(ll);
     if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
     map.fitBounds(b, {padding: [30, 30]});

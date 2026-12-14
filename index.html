@@ -12,13 +12,15 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tesla commute">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+Malayalam:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--ink:#111418;--mute:#667080;--card:#f3f4f6;--rule:#e2e5ea;--red:#e6261f;--green:#008d4f;--bus:#a5027d;--ok:#00a05a;--late:#c98a00;--blue:#0a5cff}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1116;--ink:#eef0f3;--mute:#8d96a5;--card:#171b22;--rule:#283040;--late:#ffb400}}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,'Noto Sans Malayalam',system-ui,-apple-system,sans-serif;overflow-x:clip}
+:lang(ml) h1{font-size:28px;line-height:1.2}
+:lang(ml) .plancard .big{font-size:30px;line-height:1.2}
 button,label,input,select,textarea{font:inherit}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wrap{max-width:820px;margin:0 auto}
@@ -70,7 +72,7 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
   <h2 data-t="settings">Settings</h2>
   <div class="grid">
     <label class="f"><span data-t="lang">Language</span>
-      <select id="lang"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+      <select id="lang"><option value="en">English</option><option value="de">Deutsch</option><option value="ml">മലയാളം</option></select></label>
     <div class="f"><span data-t="homeStop">Home stop</span>
       <div class="row"><input type="text" id="homeQ" placeholder="Ostkreuz" autocomplete="off"><button type="button" class="pill" id="homeFind" data-t="find">Find</button></div>
       <small id="homeNow"></small>
@@ -215,30 +217,73 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
 {
 /* ================= language ================= */
 let lang = 'en';
-try { lang = localStorage.getItem('tc-lang') || ((navigator.language || '').startsWith('de') ? 'de' : 'en'); } catch (e) {}
-const L = (en, de) => lang === 'de' ? de : en;
+try { lang = localStorage.getItem('tc-lang') || ((navigator.language || '').startsWith('de') ? 'de' : (navigator.language || '').startsWith('ml') ? 'ml' : 'en'); } catch (e) {}
+const LI = () => lang === 'de' ? 1 : lang === 'ml' ? 2 : 0;
+const ML = {
+  ' (cancelled!)': ' (റദ്ദാക്കി!)', ' (on time)': ' (സമയത്ത്)',
+  'Alerts on. Keep the app open or installed in the background.': 'അലേർട്ട് ഓണാണ്. ആപ്പ് തുറന്നോ പശ്ചാത്തലത്തിലോ വെക്കുക.',
+  'All stops': 'എല്ലാ സ്റ്റോപ്പുകളും', 'Arrives at': 'എത്തുന്നത്', 'Back to Ostkreuz': 'Ostkreuz-ലേക്ക് തിരികെ',
+  'Back to the reference times.': 'റഫറൻസ് സമയങ്ങളിലേക്ക് തിരികെ.', 'Backup': 'പകരം വഴി',
+  'Blue = your train · dashed = Tesla shuttle · dots = all trains & buses now': 'നീല = നിങ്ങളുടെ ട്രെയിൻ · ഇടവിട്ട വര = Tesla ഷട്ടിൽ · കുത്തുകൾ = ഇപ്പോഴുള്ള ട്രെയിനുകളും ബസുകളും',
+  'Cancelled': 'റദ്ദാക്കി', 'Change at': 'മാറിക്കയറേണ്ടത്', 'Change shift': 'ഷിഫ്റ്റ് മാറ്റുക',
+  'Could not find a train for this shift yet. Try again in a moment.': 'ഈ ഷിഫ്റ്റിന് ഇതുവരെ ട്രെയിൻ കണ്ടെത്തിയില്ല. അൽപ്പം കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.',
+  'Could not get your location. Try again with GPS on.': 'നിങ്ങളുടെ സ്ഥാനം കിട്ടിയില്ല. GPS ഓണാക്കി വീണ്ടും ശ്രമിക്കുക.',
+  'Disrupted — see the backup above': 'തടസ്സം — മുകളിലെ പകരം വഴി നോക്കുക',
+  'Fangschleuse + Tesla shuttle': 'Fangschleuse + Tesla ഷട്ടിൽ', 'Finding your location…': 'നിങ്ങളുടെ സ്ഥാനം കണ്ടെത്തുന്നു…',
+  'From': 'പുറപ്പെടുന്നത്', 'Hide stops': 'സ്റ്റോപ്പുകൾ മറയ്ക്കുക', 'Home stop': 'വീട്ടിനടുത്തുള്ള സ്റ്റോപ്പ്',
+  'Leave by': 'പുറപ്പെടേണ്ടത്', 'Leave in 10 min': '10 മിനിറ്റിനുള്ളിൽ പുറപ്പെടുക', 'Leave now': 'ഇപ്പോൾ പുറപ്പെടുക',
+  'Leaves': 'പുറപ്പെടുന്നത്', 'Leaving now / left': 'ഇപ്പോൾ പുറപ്പെടുന്നു / പോയി',
+  'Live buses & shuttles at': 'തത്സമയ ബസുകളും ഷട്ടിലുകളും:', 'Location is not available in this browser.': 'ഈ ബ്രൗസറിൽ ലൊക്കേഷൻ ലഭ്യമല്ല.',
+  'Location permission was denied — allow it in your browser settings.': 'ലൊക്കേഷൻ അനുമതി നിഷേധിച്ചു — ബ്രൗസർ സെറ്റിംഗ്സിൽ അനുവദിക്കുക.',
+  'Map unavailable offline': 'ഓഫ്‌ലൈനിൽ മാപ്പ് ലഭ്യമല്ല', 'My location': 'എന്റെ സ്ഥാനം', 'My trip': 'എന്റെ യാത്ര',
+  'Nearest stop': 'ഏറ്റവും അടുത്ത സ്റ്റോപ്പ്', 'Next stop': 'അടുത്ത സ്റ്റോപ്പ്',
+  'No M2 in your saved times after this train.': 'ഈ ട്രെയിനിന് ശേഷം സേവ് ചെയ്ത സമയങ്ങളിൽ M2 ഇല്ല.',
+  'No backup found right now. Check the “Other ways” tab.': 'ഇപ്പോൾ പകരം വഴി കിട്ടിയില്ല. “മറ്റു വഴികൾ” ടാബ് നോക്കുക.',
+  'No buses or shuttles in the next 60 minutes.': 'അടുത്ത 60 മിനിറ്റിൽ ബസുകളോ ഷട്ടിലുകളോ ഇല്ല.',
+  'No connections found for the next hours. Late at night trains and buses run rarely — try again later.': 'അടുത്ത മണിക്കൂറുകളിൽ കണക്ഷനുകൾ കണ്ടെത്തിയില്ല. രാത്രിയിൽ ട്രെയിനുകളും ബസുകളും കുറവാണ് — പിന്നീട് വീണ്ടും ശ്രമിക്കുക.',
+  'No more M2 times saved.': 'കൂടുതൽ M2 സമയങ്ങൾ സേവ് ചെയ്തിട്ടില്ല.', 'No stops found.': 'സ്റ്റോപ്പുകൾ കണ്ടെത്തിയില്ല.',
+  'No times found. Use HH:MM, for example 05:48.': 'സമയങ്ങൾ കണ്ടെത്തിയില്ല. HH:MM രൂപത്തിൽ നൽകുക, ഉദാ. 05:48.',
+  'Notifications are blocked — allow them in your browser settings. The app will still vibrate while open.': 'നോട്ടിഫിക്കേഷനുകൾ തടഞ്ഞിരിക്കുന്നു — ബ്രൗസർ സെറ്റിംഗ്സിൽ അനുവദിക്കുക. ആപ്പ് തുറന്നിരിക്കുമ്പോൾ വൈബ്രേറ്റ് ചെയ്യും.',
+  'Now': 'ഇപ്പോൾ', 'On time': 'സമയത്ത്', 'Open the app for other ways': 'മറ്റു വഴികൾക്കായി ആപ്പ് തുറക്കുക', 'Pl.': 'പ്ലാറ്റ്.',
+  'Plan from home instead': 'പകരം വീട്ടിൽ നിന്ന് പ്ലാൻ ചെയ്യുക', 'Reaches': 'എത്തുന്നത്', 'Retrying in 30 s.': '30 സെക്കൻഡിൽ വീണ്ടും ശ്രമിക്കും.',
+  'Routes now start from where you are.': 'ഇനി റൂട്ടുകൾ നിങ്ങൾ ഉള്ളിടത്ത് നിന്ന് തുടങ്ങും.',
+  'Search failed. Check your connection.': 'തിരയൽ പരാജയപ്പെട്ടു. കണക്ഷൻ പരിശോധിക്കുക.', 'Searching…': 'തിരയുന്നു…',
+  'Share my trip': 'യാത്ര ഷെയർ ചെയ്യുക', 'Show on map': 'മാപ്പിൽ കാണിക്കുക', 'Stop/Pl.': 'സ്റ്റോപ്പ്/പ്ലാറ്റ്.', 'Test alert': 'ടെസ്റ്റ് അലേർട്ട്',
+  'This browser only vibrates and shows a message while the app is open.': 'ആപ്പ് തുറന്നിരിക്കുമ്പോൾ മാത്രമേ ഈ ബ്രൗസർ വൈബ്രേറ്റ് ചെയ്യുകയും സന്ദേശം കാണിക്കുകയും ചെയ്യൂ.',
+  'This is how your leave-now alert looks.': 'നിങ്ങളുടെ പുറപ്പെടൽ അലേർട്ട് ഇങ്ങനെയായിരിക്കും.', 'Timetable': 'ടൈംടേബിൾ', 'Train': 'ട്രെയിൻ',
+  'Trip copied — paste it into any chat': 'യാത്ര കോപ്പി ചെയ്തു — ഏത് ചാറ്റിലും പേസ്റ്റ് ചെയ്യാം', 'Updated': 'അപ്ഡേറ്റ് ചെയ്തത്', 'Updating…': 'അപ്ഡേറ്റ് ചെയ്യുന്നു…',
+  'Walk': 'നടത്തം', 'You': 'നിങ്ങൾ', 'Your': 'നിങ്ങളുടെ', 'Your stop': 'നിങ്ങളുടെ സ്റ്റോപ്പ്', 'Your train': 'നിങ്ങളുടെ ട്രെയിൻ',
+  'Your usual train is cancelled, so take this earlier one': 'സാധാരണ ട്രെയിൻ റദ്ദാക്കി, അതിനാൽ ഈ നേരത്തെയുള്ളത് എടുക്കുക',
+  'arr.': 'എത്തൽ', 'between': 'ഇടയിൽ', 'change it in Settings': 'സെറ്റിംഗ്സിൽ മാറ്റാം', 'estimated from the timetable': 'ടൈംടേബിളിൽ നിന്ന് കണക്കാക്കിയത്',
+  'from': 'മുതൽ', 'is cancelled': 'റദ്ദാക്കി', 'is late and misses your M2': 'വൈകി, നിങ്ങളുടെ M2 കിട്ടില്ല', 'is leaving Tesla North': 'Tesla North-ൽ നിന്ന് പുറപ്പെടുന്നു',
+  'live feed': 'തത്സമയ ഡാറ്റ', 'next': 'അടുത്തത്', 'now': 'ഇപ്പോൾ', 'reference times, may change': 'റഫറൻസ് സമയങ്ങൾ, മാറാം', 'ride': 'യാത്ര',
+  'shift': 'ഷിഫ്റ്റ്', 'then walk to the platform': 'പിന്നെ പ്ലാറ്റ്ഫോമിലേക്ക് നടക്കുക', 'to': '→', 'to wait': 'കാത്തിരിപ്പ്', 'tomorrow': 'നാളെ',
+  'towards': 'ദിശ:', 'via': 'വഴി', 'your station': 'നിങ്ങളുടെ സ്റ്റേഷൻ', "Couldn't load live data": 'തത്സമയ ഡാറ്റ ലോഡ് ചെയ്യാനായില്ല',
+  'change': 'മാറ്റം', 'changes': 'മാറ്റങ്ങൾ', 'stop': 'സ്റ്റോപ്പ്', 'stops': 'സ്റ്റോപ്പുകൾ', 'stop away': 'സ്റ്റോപ്പ് അകലെ', 'stops away': 'സ്റ്റോപ്പുകൾ അകലെ'
+};
+const L = (en, de, ml) => lang === 'de' ? de : lang === 'ml' ? (ml ?? ML[en] ?? en) : en;
 const TXT = {
-  title: ['Tesla commute live', 'Tesla-Pendeln live'], swap: ['⇄ Swap', '⇄ Tauschen'], useMe: ['Use my location', 'Mein Standort'],
-  settings: ['Settings', 'Einstellungen'], install: ['Install app', 'App installieren'],
-  iosHint: ['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.', 'Auf dem iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.'],
-  lang: ['Language', 'Sprache'], homeStop: ['Home stop', 'Heimat-Haltestelle'], find: ['Find', 'Suchen'],
-  homeWalk: ['Walk from home to the stop (min)', 'Fußweg von zu Hause zur Haltestelle (Min.)'],
-  shift: ['My shift starts at', 'Meine Schicht beginnt um'], shiftHelp: ['Leave empty to turn the shift planner off.', 'Leer lassen, um den Schichtplaner auszuschalten.'],
-  early: ['Be at my stop this early (min)', 'So früh an meiner Haltestelle sein (Min.)'], myStop: ['My stop in the factory', 'Meine Haltestelle im Werk'],
-  alerts: ['Leave-now alerts', 'Losgeh-Alarm'], alertsHelp: ["Buzz 10 min before and when it's time to leave, and if my train is disrupted", 'Vibrieren 10 Min. vorher und wenn ich los muss, und bei Störungen meines Zugs'],
-  testAlert: ['Test alert', 'Alarm testen'], done: ['Done', 'Fertig'],
-  tabRe: ['RE1 + shuttle bus', 'RE1 + Shuttlebus'], tabBest: ['Other ways', 'Andere Wege'], tabS: ['S3 via Erkner', 'S3 über Erkner'],
-  refresh: ['Refresh', 'Aktualisieren'],
-  m2Title: ['Tesla shuttle M2 from Tesla North', 'Tesla-Shuttle M2 ab Tesla North'],
-  m2Sub: ["Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.", 'Referenzzeiten aus dem M2-Fahrplan. Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Sie werden nur auf diesem Handy gespeichert.'],
-  editTimes: ['Edit times', 'Zeiten bearbeiten'], editHelp: ['M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.', 'M2-Abfahrten ab Fangschleuse, Tesla North, als HH:MM, getrennt durch Leerzeichen oder Kommas.'],
-  saveTimes: ['Save times', 'Zeiten speichern'], resetTimes: ['Reset to reference', 'Auf Referenz zurücksetzen'],
-  boardSub: ["Next 60 minutes from the public timetable. Tesla's M1–M3 shuttles usually aren't in it, so see the M2 section above.", 'Nächste 60 Minuten aus dem öffentlichen Fahrplan. Teslas M1–M3-Shuttles stehen meist nicht darin – siehe M2 oben.'],
-  footer: ['Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Tesla shuttle times are reference times you can edit. Refreshes every 30 seconds. Map © OpenStreetMap contributors.', 'Live-Daten aus dem öffentlichen VBB-Fahrplan (v6.vbb.transport.rest, ein kostenloser Community-Dienst), ersatzweise DB. Zugpositionen werden aus Bahnhofsmeldungen und Fahrplan geschätzt und können ein bis zwei Minuten abweichen. Tesla-Shuttlezeiten sind bearbeitbare Referenzzeiten. Aktualisiert alle 30 Sekunden. Karte © OpenStreetMap-Mitwirkende.']
+  title: ['Tesla commute live', 'Tesla-Pendeln live', 'Tesla യാത്ര ലൈവ്'], swap: ['⇄ Swap', '⇄ Tauschen', '⇄ തിരിക്കുക'], useMe: ['Use my location', 'Mein Standort', 'എന്റെ സ്ഥാനം'],
+  settings: ['Settings', 'Einstellungen', 'സെറ്റിംഗ്സ്'], install: ['Install app', 'App installieren', 'ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക'],
+  iosHint: ['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.', 'Auf dem iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.', 'iPhone-ൽ: Safari-യിൽ Share ബട്ടൺ അമർത്തി “Add to Home Screen” തിരഞ്ഞെടുക്കുക.'],
+  lang: ['Language', 'Sprache', 'ഭാഷ'], homeStop: ['Home stop', 'Heimat-Haltestelle', 'വീട്ടിനടുത്തുള്ള സ്റ്റോപ്പ്'], find: ['Find', 'Suchen', 'തിരയുക'],
+  homeWalk: ['Walk from home to the stop (min)', 'Fußweg von zu Hause zur Haltestelle (Min.)', 'വീട്ടിൽ നിന്ന് സ്റ്റോപ്പിലേക്കുള്ള നടത്തം (മിനിറ്റ്)'],
+  shift: ['My shift starts at', 'Meine Schicht beginnt um', 'എന്റെ ഷിഫ്റ്റ് തുടങ്ങുന്നത്'], shiftHelp: ['Leave empty to turn the shift planner off.', 'Leer lassen, um den Schichtplaner auszuschalten.', 'ഷിഫ്റ്റ് പ്ലാനർ ഓഫാക്കാൻ ശൂന്യമായി വിടുക.'],
+  early: ['Be at my stop this early (min)', 'So früh an meiner Haltestelle sein (Min.)', 'എത്ര നേരത്തെ സ്റ്റോപ്പിൽ എത്തണം (മിനിറ്റ്)'], myStop: ['My stop in the factory', 'Meine Haltestelle im Werk', 'ഫാക്ടറിയിലെ എന്റെ സ്റ്റോപ്പ്'],
+  alerts: ['Leave-now alerts', 'Losgeh-Alarm', 'പുറപ്പെടൽ അലേർട്ടുകൾ'], alertsHelp: ["Buzz 10 min before and when it's time to leave, and if my train is disrupted", 'Vibrieren 10 Min. vorher und wenn ich los muss, und bei Störungen meines Zugs', 'പുറപ്പെടുന്നതിന് 10 മിനിറ്റ് മുമ്പും പുറപ്പെടേണ്ട സമയത്തും ട്രെയിനിന് തടസ്സമുണ്ടെങ്കിലും വൈബ്രേറ്റ് ചെയ്യുക'],
+  testAlert: ['Test alert', 'Alarm testen', 'ടെസ്റ്റ് അലേർട്ട്'], done: ['Done', 'Fertig', 'കഴിഞ്ഞു'],
+  tabRe: ['RE1 + shuttle bus', 'RE1 + Shuttlebus', 'RE1 + ഷട്ടിൽ ബസ്'], tabBest: ['Other ways', 'Andere Wege', 'മറ്റു വഴികൾ'], tabS: ['S3 via Erkner', 'S3 über Erkner', 'S3, Erkner വഴി'],
+  refresh: ['Refresh', 'Aktualisieren', 'പുതുക്കുക'],
+  m2Title: ['Tesla shuttle M2 from Tesla North', 'Tesla-Shuttle M2 ab Tesla North', 'Tesla North-ൽ നിന്നുള്ള Tesla ഷട്ടിൽ M2'],
+  m2Sub: ["Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.", 'Referenzzeiten aus dem M2-Fahrplan. Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Sie werden nur auf diesem Handy gespeichert.', 'M2 ടൈംടേബിളിൽ നിന്നുള്ള റഫറൻസ് സമയങ്ങൾ. ഇവ മാറാം, “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക” അമർത്തി പുതുക്കുക. ഇവ ഈ ഫോണിൽ മാത്രമേ സേവ് ചെയ്യൂ.'],
+  editTimes: ['Edit times', 'Zeiten bearbeiten', 'സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക'], editHelp: ['M2 departures from Fangschleuse, Tesla North, as HH:MM separated by spaces or commas.', 'M2-Abfahrten ab Fangschleuse, Tesla North, als HH:MM, getrennt durch Leerzeichen oder Kommas.', 'Fangschleuse, Tesla North-ൽ നിന്നുള്ള M2 പുറപ്പെടൽ സമയങ്ങൾ, HH:MM രൂപത്തിൽ, സ്പേസ് അല്ലെങ്കിൽ കോമ കൊണ്ട് വേർതിരിച്ച്.'],
+  saveTimes: ['Save times', 'Zeiten speichern', 'സമയങ്ങൾ സേവ് ചെയ്യുക'], resetTimes: ['Reset to reference', 'Auf Referenz zurücksetzen', 'റഫറൻസിലേക്ക് തിരികെ'],
+  boardSub: ["Next 60 minutes from the public timetable. Tesla's M1–M3 shuttles usually aren't in it, so see the M2 section above.", 'Nächste 60 Minuten aus dem öffentlichen Fahrplan. Teslas M1–M3-Shuttles stehen meist nicht darin – siehe M2 oben.', 'പൊതു ടൈംടേബിളിൽ നിന്ന് അടുത്ത 60 മിനിറ്റ്. Tesla-യുടെ M1–M3 ഷട്ടിലുകൾ സാധാരണ ഇതിൽ ഉണ്ടാകില്ല, മുകളിലെ M2 ഭാഗം നോക്കുക.'],
+  footer: ['Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Tesla shuttle times are reference times you can edit. Refreshes every 30 seconds. Map © OpenStreetMap contributors.', 'Live-Daten aus dem öffentlichen VBB-Fahrplan (v6.vbb.transport.rest, ein kostenloser Community-Dienst), ersatzweise DB. Zugpositionen werden aus Bahnhofsmeldungen und Fahrplan geschätzt und können ein bis zwei Minuten abweichen. Tesla-Shuttlezeiten sind bearbeitbare Referenzzeiten. Aktualisiert alle 30 Sekunden. Karte © OpenStreetMap-Mitwirkende.', 'പൊതു VBB ടൈംടേബിൾ ഫീഡിൽ (v6.vbb.transport.rest, സൗജന്യ കമ്മ്യൂണിറ്റി സേവനം) നിന്നുള്ള തത്സമയ ഡാറ്റ, ലഭ്യമല്ലെങ്കിൽ DB ഫീഡ്. ട്രെയിനുകളുടെ സ്ഥാനം സ്റ്റേഷൻ റിപ്പോർട്ടുകളിൽ നിന്നും ടൈംടേബിളിൽ നിന്നും കണക്കാക്കുന്നതാണ്, ഒന്നോ രണ്ടോ മിനിറ്റ് വ്യത്യാസം വരാം. Tesla ഷട്ടിൽ സമയങ്ങൾ എഡിറ്റ് ചെയ്യാവുന്ന റഫറൻസ് സമയങ്ങളാണ്. 30 സെക്കൻഡ് കൂടുമ്പോൾ പുതുക്കും. മാപ്പ് © OpenStreetMap സംഭാവകർ.']
 };
 function applyLang() {
   document.documentElement.lang = lang;
-  for (const el of document.querySelectorAll('[data-t]')) { const v = TXT[el.dataset.t]; if (v) el.textContent = lang === 'de' ? v[1] : v[0]; }
+  for (const el of document.querySelectorAll('[data-t]')) { const v = TXT[el.dataset.t]; if (v) el.textContent = v[LI()] ?? v[0]; }
   if (st.fromMe) $('meBtn').textContent = L('Plan from home instead', 'Stattdessen ab zu Hause');
   $('mapNote').textContent = window.L ? L('Blue = your train · dashed = Tesla shuttle · dots = all trains & buses now', 'Blau = dein Zug · gestrichelt = Tesla-Shuttle · Punkte = alle Züge & Busse jetzt') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
 }
@@ -397,8 +442,8 @@ const jCancelled = j => j.legs.some(l => !l.walking && l.cancelled);
 const jDelayMin = j => { const l = jMainLeg(j); return l && l.departureDelay != null ? Math.round(l.departureDelay / 60) : 0; };
 
 const minsTo = ms => Math.round((ms - Date.now()) / 60000);
-const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? L('now', 'jetzt') : m < 60 ? L(`in ${m} min`, `in ${m} Min.`) : L(`in ${Math.floor(m / 60)} h ${m % 60} min`, `in ${Math.floor(m / 60)} Std. ${m % 60} Min.`); };
-const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? L(`${Math.max(0, m)} min`, `${Math.max(0, m)} Min.`) : L(`${Math.floor(m / 60)} h ${m % 60} min`, `${Math.floor(m / 60)} Std. ${m % 60} Min.`); };
+const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? L('now', 'jetzt') : m < 60 ? L(`in ${m} min`, `in ${m} Min.`, `${m} മിനിറ്റിനുള്ളിൽ`) : L(`in ${Math.floor(m / 60)} h ${m % 60} min`, `in ${Math.floor(m / 60)} Std. ${m % 60} Min.`, `${Math.floor(m / 60)} മണിക്കൂർ ${m % 60} മിനിറ്റിനുള്ളിൽ`); };
+const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? L(`${Math.max(0, m)} min`, `${Math.max(0, m)} Min.`, `${Math.max(0, m)} മിനിറ്റ്`) : L(`${Math.floor(m / 60)} h ${m % 60} min`, `${Math.floor(m / 60)} Std. ${m % 60} Min.`, `${Math.floor(m / 60)} മണിക്കൂർ ${m % 60} മിനിറ്റ്`); };
 const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
 const plural = (n, en1, enN, de1, deN) => `${n} ${n === 1 ? L(en1, de1) : L(enN, deN)}`;
 
@@ -450,7 +495,7 @@ function legHtml(l, k, legs) {
   }
   if (l.walking) {
     const m = Math.max(1, Math.round((t(l.arrival) - t(l.departure)) / 60000) || 1);
-    return `<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${m} min${l.distance ? ` · ${esc(l.distance)} m` : ''} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`;
+    return `<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(0, m * 60000)}${l.distance ? ` · ${esc(l.distance)} m` : ''} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`;
   }
   const pl = l.departurePlatform || l.plannedDeparturePlatform;
   const ride = dur(t(l.departure || l.plannedDeparture), t(l.arrival || l.plannedArrival));
@@ -478,13 +523,13 @@ function posText(trip, leg) {
   }
   const here = p.kind === 'between' ? p.j : p.i;
   const away = i => { const n = i - here + (p.kind === 'between' ? 1 : 0); return n > 0 ? ` · ${plural(n, 'stop away', 'stops away', 'Halt entfernt', 'Halte entfernt')}` : ''; };
-  if (oi >= 0 && oi >= here) lines.push(`${L('Reaches', 'Erreicht')} ${name(oi)} (${L('your station', 'dein Bahnhof')}) ${inTxt(arrT(s[oi]))}${away(oi)}`);
-  if (di >= 0 && di >= here && p.kind !== 'done') lines.push(`${L('Arrives at', 'Ankunft in')} ${name(di)} ${inTxt(arrT(s[di]))} (${fmt(s[di].arrival || s[di].plannedArrival)})${away(di)}`);
+  if (oi >= 0 && oi >= here) lines.push(L(`Reaches ${name(oi)} (your station) ${inTxt(arrT(s[oi]))}`, `Erreicht ${name(oi)} (dein Bahnhof) ${inTxt(arrT(s[oi]))}`, `${inTxt(arrT(s[oi]))} ${name(oi)}-ൽ എത്തും (നിങ്ങളുടെ സ്റ്റേഷൻ)`) + away(oi));
+  if (di >= 0 && di >= here && p.kind !== 'done') lines.push(L(`Arrives at ${name(di)} ${inTxt(arrT(s[di]))}`, `Ankunft in ${name(di)} ${inTxt(arrT(s[di]))}`, `${inTxt(arrT(s[di]))} ${name(di)}-ൽ എത്തും`) + ` (${fmt(s[di].arrival || s[di].plannedArrival)})${away(di)}`);
   const sub = lines.map(x => `<small>${x}</small>`).join('');
-  if (p.kind === 'before') return `${ln} ${L("hasn't started yet", 'ist noch nicht gestartet')}<small>${L('Leaves', 'Fährt ab')} ${name(p.i)} ${inTxt(depT(s[p.i]))} (${fmt(s[p.i].departure || s[p.i].plannedDeparture)})</small>${sub}`;
-  if (p.kind === 'at') return `${ln} ${L('is now at', 'ist jetzt in')} ${name(p.i)}${sub}`;
-  if (p.kind === 'between') return `${ln} ${L('is between', 'ist zwischen')} ${name(p.i)} ${L('and', 'und')} ${name(p.j)}${sub}`;
-  return `${ln} ${L('has reached', 'hat erreicht:')} ${name(p.i)}`;
+  if (p.kind === 'before') return `${ln} ${L("hasn't started yet", 'ist noch nicht gestartet', 'ഇതുവരെ പുറപ്പെട്ടിട്ടില്ല')}<small>${L('Leaves', 'Fährt ab')} ${name(p.i)} ${inTxt(depT(s[p.i]))} (${fmt(s[p.i].departure || s[p.i].plannedDeparture)})</small>${sub}`;
+  if (p.kind === 'at') return L(`${ln} is now at ${name(p.i)}`, `${ln} ist jetzt in ${name(p.i)}`, `${ln} ഇപ്പോൾ ${name(p.i)}-ൽ`) + sub;
+  if (p.kind === 'between') return L(`${ln} is between ${name(p.i)} and ${name(p.j)}`, `${ln} ist zwischen ${name(p.i)} und ${name(p.j)}`, `${ln} ${name(p.i)}-നും ${name(p.j)}-നും ഇടയിൽ`) + sub;
+  return L(`${ln} has reached ${name(p.i)}`, `${ln} hat ${name(p.i)} erreicht`, `${ln} ${name(p.i)}-ൽ എത്തി`);
 }
 
 function stopsHtml(trip, leg) {
@@ -501,7 +546,7 @@ function stopsHtml(trip, leg) {
     const info = [];
     if (i > 0 && !x.cancelled) { const hop = dur(depT(s[i - 1]), arrT(x)); if (hop) info.push(`${hop} ${L('from', 'ab')} ${esc(s[i - 1].stop && s[i - 1].stop.name)}`); }
     const stay = Math.round((depT(x) - arrT(x)) / 60000);
-    if (stay >= 1 && i > 0 && i < s.length - 1) info.push(L(`stops ${stay} min`, `hält ${stay} Min.`));
+    if (stay >= 1 && i > 0 && i < s.length - 1) info.push(L(`stops ${stay} min`, `hält ${stay} Min.`, `${stay} മിനിറ്റ് നിർത്തും`));
     const pl = x.departurePlatform || x.arrivalPlatform || x.plannedDeparturePlatform || x.plannedArrivalPlatform;
     if (pl) info.push(`${L('Pl.', 'Gl.')} ${esc(pl)}`);
     const future = arrT(x) > Date.now() && !x.cancelled;
@@ -530,7 +575,7 @@ function render() {
     return `<article class="card${cancelled ? ' cx' : ''}${tid && tid === st.sel ? ' sel' : ''}">
       <div class="cd">${t(dep) > Date.now() ? `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}` : L('Leaving now / left', 'Fährt gerade / weg')}</div>
       <div class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(first.plannedDeparture)}</span>` : ''}${delayBadge(first.walking ? (real[0] && real[0].departureDelay) : first.departureDelay, cancelled)}
-      <span class="dur">${L('arr.', 'an')} <b>${clock(jArr(j))}</b> · ${isNaN(mins) ? '' : mins + ' min'} · ${plural(changes, 'change', 'changes', 'Umstieg', 'Umstiege')}</span></div>
+      <span class="dur">${L('arr.', 'an')} <b>${clock(jArr(j))}</b> · ${isNaN(mins) ? '' : dur(0, mins * 60000)} · ${plural(changes, 'change', 'changes', 'Umstieg', 'Umstiege')}</span></div>
       <ul class="legs">${shuttleRow('before', j)}${legs.map(legHtml).join('')}${shuttleRow('after', j)}</ul>
       ${pos ? `<div class="pos">${pos}</div>` : ''}
       ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
@@ -596,7 +641,7 @@ function renderShuttle() {
   if (!$('shutTimes').value) $('shutTimes').value = parseTimes(m2Times).join(' ');
   $('m2Mine').textContent = `${L('Your stop', 'Deine Haltestelle')}: ${myStop} (${L('change it in Settings', 'in den Einstellungen änderbar')})`;
   const n = m2Now();
-  $('shutNow').innerHTML = n ? `<div class="pos">M2 (${clock(n.tr.t0)}) ${n.i === 0 && Date.now() < n.tr.stops[1].t - 60000 ? L('is leaving Tesla North', 'fährt ab Tesla North') : `${L('is between', 'ist zwischen')} ${esc(n.tr.stops[n.i].name)} ${L('and', 'und')} ${esc(n.next.name)}`}<small>${L('Next stop', 'Nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)} · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
+  $('shutNow').innerHTML = n ? `<div class="pos">M2 (${clock(n.tr.t0)}) ${n.i === 0 && Date.now() < n.tr.stops[1].t - 60000 ? L('is leaving Tesla North', 'fährt ab Tesla North') : `${L(`is between ${esc(n.tr.stops[n.i].name)} and ${esc(n.next.name)}`, `ist zwischen ${esc(n.tr.stops[n.i].name)} und ${esc(n.next.name)}`, `${esc(n.tr.stops[n.i].name)}-നും ${esc(n.next.name)}-നും ഇടയിൽ`)}`}<small>${L('Next stop', 'Nächster Halt')} ${esc(n.next.name)} ${inTxt(n.next.t)} · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
   const now = Date.now();
   const up = m2Trips().filter(x => x.t0 >= now - 60000).slice(0, 5);
   $('shutList').innerHTML = up.length ? up.map(tr => { const me = st.reversed ? myLast(tr) : myFirst(tr); return `<div class="dep">
@@ -665,7 +710,7 @@ function renderPlan() {
   if (p.error || p.none) { box.innerHTML = `<div class="plancard"><div class="k">${shiftTxt}</div><p>${L('Could not find a train for this shift yet. Try again in a moment.', 'Noch kein Zug für diese Schicht gefunden. Gleich erneut versuchen.')}</p></div>`; return; }
   const j = p.j, tr = p.tr;
   const steps = [];
-  if (!st.fromMe && cfg.homeWalk) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${cfg.homeWalk} min ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
+  if (!st.fromMe && cfg.homeWalk) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(0, cfg.homeWalk * 60000)} ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
   for (const l of j.legs) {
     if (l.walking) { steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(t(l.departure), t(l.arrival))} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`); continue; }
     steps.push(`<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small></span></li>`);
@@ -673,7 +718,7 @@ function renderPlan() {
   let atStop = NaN;
   if (tr) { const me = myFirst(tr); atStop = me.t; steps.push(`<li>${M2TAG}<span><b>${clock(tr.t0)}</b> Tesla North<small>→ ${clock(me.t)} ${esc(me.name)} · ${REF()}</small></span></li>`); }
   const spare = Math.round((p.shiftMs - atStop) / 60000);
-  const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`)}</span>`);
+  const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`, `ഷിഫ്റ്റിന് ${spare} മിനിറ്റ് മുമ്പ് നിങ്ങളുടെ സ്റ്റോപ്പിൽ`)}</span>`);
   box.innerHTML = `<div class="plancard">
     <div class="k">${shiftTxt}</div>
     <div class="big">${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span></div>
@@ -691,7 +736,7 @@ async function checkDisruption(base, S) {
   if (!j) { st.backup = null; return; }
   const cancelled = jCancelled(j), d = jDelayMin(j);
   if (cancelled) why = L('is cancelled', 'fällt aus');
-  else if (d >= DISRUPT_MIN) why = L(`is ${d} min late`, `hat ${d} Min. Verspätung`);
+  else if (d >= DISRUPT_MIN) why = L(`is ${d} min late`, `hat ${d} Min. Verspätung`, `${d} മിനിറ്റ് വൈകി`);
   else if (st.plan && st.plan.j === j && st.plan.missesBus) why = L('is late and misses your M2', 'ist zu spät für deinen M2');
   if (!why) { st.backup = null; return; }
   const leg = jMainLeg(j);
@@ -748,10 +793,10 @@ function checkAlerts() {
 function shareText(j) {
   const leg = jMainLeg(j), d = jDelayMin(j);
   const lines = [];
-  lines.push(L(`I'm taking the ${leg && leg.line ? leg.line.name : 'train'} at ${clock(jDep(j))} from ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `Ich nehme den ${leg && leg.line ? leg.line.name : 'Zug'} um ${clock(jDep(j))} ab ${j.legs[0].origin ? j.legs[0].origin.name : ''}`) + (jCancelled(j) ? L(' (cancelled!)', ' (fällt aus!)') : d > 0 ? L(` (+${d} min late)`, ` (+${d} Min. Verspätung)`) : L(' (on time)', ' (pünktlich)')) + '.');
+  lines.push(L(`I'm taking the ${leg && leg.line ? leg.line.name : 'train'} at ${clock(jDep(j))} from ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `Ich nehme den ${leg && leg.line ? leg.line.name : 'Zug'} um ${clock(jDep(j))} ab ${j.legs[0].origin ? j.legs[0].origin.name : ''}`, `ഞാൻ ${j.legs[0].origin ? j.legs[0].origin.name : ''}-ൽ നിന്ന് ${clock(jDep(j))}-ന്റെ ${leg && leg.line ? leg.line.name : 'ട്രെയിൻ'}-ൽ പോകുന്നു`) + (jCancelled(j) ? L(' (cancelled!)', ' (fällt aus!)') : d > 0 ? L(` (+${d} min late)`, ` (+${d} Min. Verspätung)`, ` (+${d} മിനിറ്റ് വൈകി)`) : L(' (on time)', ' (pünktlich)')) + '.');
   const last = j.legs[j.legs.length - 1];
-  lines.push(L(`Arriving ${last.destination ? last.destination.name : ''} at ${clock(jArr(j))}`, `Ankunft ${last.destination ? last.destination.name : ''} um ${clock(jArr(j))}`) + '.');
-  if (TABS[st.tab].shuttle && !st.reversed) { const tr = m2After(jArr(j)); if (tr) { const me = myFirst(tr); lines.push(L(`Then Tesla shuttle M2 at ${clock(tr.t0)}, at ${me.name} about ${clock(me.t)}.`, `Dann Tesla-Shuttle M2 um ${clock(tr.t0)}, an ${me.name} ca. ${clock(me.t)}.`)); } }
+  lines.push(L(`Arriving ${last.destination ? last.destination.name : ''} at ${clock(jArr(j))}`, `Ankunft ${last.destination ? last.destination.name : ''} um ${clock(jArr(j))}`, `${clock(jArr(j))}-ന് ${last.destination ? last.destination.name : ''}-ൽ എത്തും`) + '.');
+  if (TABS[st.tab].shuttle && !st.reversed) { const tr = m2After(jArr(j)); if (tr) { const me = myFirst(tr); lines.push(L(`Then Tesla shuttle M2 at ${clock(tr.t0)}, at ${me.name} about ${clock(me.t)}.`, `Dann Tesla-Shuttle M2 um ${clock(tr.t0)}, an ${me.name} ca. ${clock(me.t)}.`, `പിന്നെ ${clock(tr.t0)}-ന് Tesla ഷട്ടിൽ M2, ഏകദേശം ${clock(me.t)}-ന് ${me.name}-ൽ.`)); } }
   return lines.join(' ');
 }
 async function shareTrip(j) {
@@ -975,7 +1020,7 @@ $('shutSave').addEventListener('click', () => {
   const list = parseTimes($('shutTimes').value);
   if (!list.length) { $('shutMsg').textContent = L('No times found. Use HH:MM, for example 05:48.', 'Keine Zeiten gefunden. Format HH:MM, z. B. 05:48.'); return; }
   m2Times = list.join(' '); $('shutTimes').value = m2Times; store.set('tc-m2', m2Times);
-  $('shutMsg').textContent = L(`Saved ${list.length} times.`, `${list.length} Zeiten gespeichert.`); render(); renderShuttle(); refresh();
+  $('shutMsg').textContent = L(`Saved ${list.length} times.`, `${list.length} Zeiten gespeichert.`, `${list.length} സമയങ്ങൾ സേവ് ചെയ്തു.`); render(); renderShuttle(); refresh();
 });
 $('shutReset').addEventListener('click', () => {
   m2Times = M2_DEFAULT; $('shutTimes').value = parseTimes(m2Times).join(' '); store.set('tc-m2', null);
@@ -984,7 +1029,7 @@ $('shutReset').addEventListener('click', () => {
 
 $('meBtn').addEventListener('click', () => {
   if (st.fromMe) {
-    st.fromMe = false; $('meBtn').setAttribute('aria-pressed', 'false'); $('meBtn').textContent = TXT.useMe[lang === 'de' ? 1 : 0]; $('meInfo').textContent = '';
+    st.fromMe = false; $('meBtn').setAttribute('aria-pressed', 'false'); $('meBtn').textContent = TXT.useMe[LI()]; $('meInfo').textContent = '';
     setNames(stops[st.base]); refresh(); return;
   }
   if (!navigator.geolocation) { $('meInfo').textContent = L('Location is not available in this browser.', 'Standort ist in diesem Browser nicht verfügbar.'); return; }

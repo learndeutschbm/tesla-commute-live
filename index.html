@@ -222,6 +222,7 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
     <h2 id="shutTitle">Tesla shuttle buses</h2>
     <p class="sub" id="shutSub"></p>
     <p class="sub" id="m2Mine"></p>
+    <label class="f" style="margin:4px 0 10px"><span class="row"><input type="checkbox" id="noWalk"><span id="noWalkLbl">No walking — only buses that stop right at my stop</span></span></label>
     <div id="shutNow"></div>
     <div id="shutList"></div>
     <details class="edit"><summary data-t="editTimes">Edit times</summary>
@@ -738,6 +739,7 @@ const M2_STOPS = [['Fangschleuse, Tesla North', 0], ['Stamping North', 7], ['Pai
 const WALK_MIN = 3; // assumed walk between the platform and the Tesla bus stop
 let m2Times = store.get('tc-m2', M2_DEFAULT), myStop = store.get('tc-mystop', 'Drive Unit');
 let ttWork = store.get('tc-tt-work', TT_WORK_DEFAULT), ttHome = store.get('tc-tt-home', TT_HOME_DEFAULT);
+let noWalk = store.get('tc-nowalk', '1') === '1'; // skip connections that need a walk at either end
 const parseTimes = txt => [...new Set((txt.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g) || []).map(x => x.replace('.', ':').padStart(5, '0')))].sort();
 // "05:15 05:25 M2 note" lines -> rows
 const parseTT = txt => txt.split(/\n/).map(x => x.trim().match(/^(\d{1,2})[:.](\d\d)\s+(\d{1,2})[:.](\d\d)\s+(\S+)\s*(.*)$/)).filter(Boolean)
@@ -769,7 +771,7 @@ function conns(dir) {
   } else {
     for (const tr of m2Trips()) out.push(dir === 'work' ? {dep: tr.t0, arr: myFirst(tr).t, line: 'M2', note: ''} : {dep: myLast(tr).t, arr: tr.stops[tr.stops.length - 1].t, line: 'M2', note: ''});
   }
-  return out.sort((a, b) => a.dep - b.dep);
+  return out.filter(c => !(noWalk && /walk/i.test(c.note))).sort((a, b) => a.dep - b.dep);
 }
 // best bus after reaching Tesla North at time ms: the one that gets me to my stop first
 function busAfter(ms) {
@@ -822,6 +824,8 @@ function renderShuttle() {
   $('shutSub').textContent = hasTT() ? L('Reference times from the Tesla bus app (M1, M2, M3, Remondis). They may change, so update them under “Edit times”. Saved on this phone only.', 'Referenzzeiten aus der Tesla-Bus-App (M1, M2, M3, Remondis). Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Nur auf diesem Handy gespeichert.', 'Tesla ബസ് ആപ്പിൽ നിന്നുള്ള റഫറൻസ് സമയങ്ങൾ (M1, M2, M3, Remondis). ഇവ മാറാം, “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ പുതുക്കുക. ഈ ഫോണിൽ മാത്രം സേവ് ചെയ്യും.')
     : L('Estimated from the M2 loop timetable. Only Drive Unit has its own full timetable so far.', 'Aus dem M2-Rundkurs geschätzt. Bisher hat nur Drive Unit einen eigenen Fahrplan.', 'M2 ലൂപ്പ് ടൈംടേബിളിൽ നിന്ന് കണക്കാക്കിയത്. ഇപ്പോൾ Drive Unit-ന് മാത്രമേ പൂർണ്ണ ടൈംടേബിൾ ഉള്ളൂ.');
   $('ttHelp').textContent = L('One bus per line: departure, arrival, line, then an optional note — e.g. “05:48 05:59 M2”.', 'Ein Bus pro Zeile: Abfahrt, Ankunft, Linie, optional eine Notiz – z. B. „05:48 05:59 M2“.', 'ഓരോ വരിയിലും ഒരു ബസ്: പുറപ്പെടൽ, എത്തൽ, ലൈൻ, വേണമെങ്കിൽ കുറിപ്പ് — ഉദാ. “05:48 05:59 M2”.');
+  $('noWalk').checked = noWalk;
+  $('noWalkLbl').textContent = L('No walking — only buses that stop right at my stop', 'Kein Fußweg – nur Busse, die direkt an meiner Haltestelle halten', 'നടക്കേണ്ട — എന്റെ സ്റ്റോപ്പിൽ തന്നെ നിർത്തുന്ന ബസുകൾ മാത്രം');
   $('m2Mine').textContent = `${L('Your stop', 'Deine Haltestelle')}: ${myStop} (${L('change it in Settings', 'in den Einstellungen änderbar')})`;
   const n = busNow();
   $('shutNow').innerHTML = n ? `<div class="pos">${esc(n.line)} ${clock(n.dep)} ${L('is on its way', 'ist unterwegs', 'യാത്രയിലാണ്')} → ${esc(st.reversed ? 'Tesla North' : myStop)}<small>${L('Arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(n.arr)} (${clock(n.arr)}) · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
@@ -1301,6 +1305,7 @@ $('plan').addEventListener('click', e => {
   if (pk && st.plan) { store.set('tc-pick', JSON.stringify({shift: st.plan.shiftMs, key: pk.dataset.pick})); toast(L('Plan and alerts now follow this train', 'Plan und Alarm folgen jetzt diesem Zug', 'പ്ലാനും അലേർട്ടും ഇനി ഈ ട്രെയിൻ അനുസരിച്ച്')); refresh(); }
   if (e.target.closest('[data-unpick]')) { store.set('tc-pick', null); refresh(); }
 });
+$('noWalk').addEventListener('change', e => { noWalk = e.target.checked; store.set('tc-nowalk', noWalk ? '1' : '0'); render(); renderShuttle(); refresh(); });
 $('shutSave').addEventListener('click', () => {
   const w = parseTT($('ttWork').value), h = parseTT($('ttHome').value), loop = parseTimes($('shutTimes').value);
   if (!w.length && !h.length && !loop.length) { $('shutMsg').textContent = L('No times found. Use “HH:MM HH:MM LINE”, for example 05:48 05:59 M2.', 'Keine Zeiten gefunden. Format „HH:MM HH:MM LINIE“, z. B. 05:48 05:59 M2.', 'സമയങ്ങൾ കണ്ടെത്തിയില്ല. “HH:MM HH:MM LINE” രൂപത്തിൽ നൽകുക, ഉദാ. 05:48 05:59 M2.'); return; }

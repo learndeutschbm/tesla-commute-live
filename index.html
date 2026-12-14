@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tesla commute live</title>
+<meta name="description" content="Live RE1, S3, bus and shuttle connections between Berlin Ostkreuz (or your location) and the Tesla Gigafactory in Grünheide, with a live train map.">
+<meta name="theme-color" content="#e6261f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tesla commute">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#111418;--mute:#667080;--card:#f3f4f6;--rule:#e2e5ea;--red:#e6261f;--green:#008d4f;--bus:#a5027d;--ok:#00a05a;--late:#c98a00;--blue:#0a5cff}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--ink:#eef0f3;--mute:#8d96a5;--card:#171b22;--rule:#283040;--late:#ffb400}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,label,input{font:inherit}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:820px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff;padding:16px 16px 14px;padding-top:max(16px,env(safe-area-inset-top))}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
+.route{margin-top:6px;font-size:17px;font-weight:600}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hbtns button{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:#fff;color:var(--red);font-weight:800;cursor:pointer}
+.hbtns button.ghost{background:transparent;color:#fff;border:2px solid #fff}
+.hbtns button[aria-pressed=true]{background:#111418;color:#fff}
+#iosHint{display:none;margin-top:10px;font-size:15px;background:rgba(0,0,0,.18);padding:8px 12px;border-radius:8px}
+#meInfo{margin-top:8px;font-size:14px;opacity:.95}
+</style>
+<header><div class="wrap">
+  <h1>Tesla commute live</h1>
+  <div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla Gigafactory</span></div>
+  <div class="hbtns">
+    <button id="swap" type="button">⇄ Swap</button>
+    <button id="meBtn" class="ghost" type="button" aria-pressed="false">Use my location</button>
+    <button id="install" class="ghost" type="button" hidden>Install app</button>
+  </div>
+  <div id="meInfo"></div>
+  <div id="iosHint">On iPhone: tap the Share button in Safari, then “Add to Home Screen”.</div>
+</div></header>
+
+<style>
+.tabs{display:flex;gap:8px;padding:12px 16px;overflow-x:auto;border-bottom:1px solid var(--rule)}
+.tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--rule);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<nav class="tabs wrap" id="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="best" aria-selected="true">Best way</button>
+  <button type="button" role="tab" data-tab="re" aria-selected="false">RE1 via Fangschleuse</button>
+  <button type="button" role="tab" data-tab="s" aria-selected="false">S3 via Erkner</button>
+</nav>
+
+<style>
+#mapBox{position:relative}
+#map{height:44vh;min-height:280px;max-height:520px;background:var(--card)}
+#mapNote{position:absolute;left:10px;bottom:10px;z-index:500;background:var(--bg);color:var(--ink);font-size:13px;padding:4px 10px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.trainpin{background:var(--blue);color:#fff;font:800 12px/1 Figtree,system-ui,sans-serif;padding:6px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 0 0 6px rgba(10,92,255,.25);white-space:nowrap;text-align:center}
+.mepin{width:18px;height:18px;border-radius:50%;background:#111418;border:3px solid #fff;box-shadow:0 0 0 6px rgba(17,20,24,.2)}
+.leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
+</style>
+<div id="mapBox" class="wrap"><div id="map"></div><div id="mapNote">Map loading…</div></div>
+
+<style>
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px}
+#status{color:var(--mute);font-size:14px;flex:1 1 200px}
+#refresh{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ink);background:none;color:var(--ink);font-weight:600;cursor:pointer}
+main{padding:0 16px 24px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0}
+.card.sel{box-shadow:inset 0 0 0 3px var(--blue)}
+.card.cx{opacity:.75}
+.top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.time{font-size:34px;font-weight:800;line-height:1}
+.plan{color:var(--mute);text-decoration:line-through;font-size:17px}
+.dur{color:var(--mute);font-size:15px;margin-left:auto}
+.badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:800;color:#fff;white-space:nowrap}
+.b-ok{background:var(--ok)}.b-late{background:var(--late);color:#111}.b-bad{background:var(--red)}.b-none{background:var(--mute)}
+.legs{list-style:none;margin:12px 0 0;padding:0}
+.legs li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid var(--rule)}
+.legs li:first-child{border-top:0}
+.ln{justify-self:start;align-self:start;border-radius:6px;padding:2px 8px;font-weight:800;color:#fff;font-size:14px}
+.legs small{display:block;color:var(--mute);font-size:14px}
+.d{color:var(--late);font-weight:700}
+.pos{margin-top:12px;padding:10px 12px;border-left:4px solid var(--blue);background:var(--bg);border-radius:0 8px 8px 0;font-weight:600}
+.pos small{display:block;color:var(--mute);font-weight:400;font-size:14px}
+.warn{margin-top:8px;font-size:14px;color:var(--red)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btns button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+ol.stops{list-style:none;margin:14px 0 0;padding:0}
+ol.stops li{position:relative;padding:6px 0 6px 30px;display:flex;justify-content:space-between;gap:10px}
+ol.stops li::before{content:"";position:absolute;left:9px;top:0;bottom:0;width:4px;background:var(--c,var(--red))}
+ol.stops li:first-child::before{top:50%}ol.stops li:last-child::before{bottom:50%}
+ol.stops li::after{content:"";position:absolute;left:4px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--bg);border:3px solid var(--c,var(--red))}
+ol.stops li.past{color:var(--mute)}ol.stops li.past::after{background:var(--c,var(--red))}
+ol.stops li.key{font-weight:800}
+ol.stops li.here::after{background:var(--blue);border-color:var(--blue);box-shadow:0 0 0 5px rgba(10,92,255,.25)}
+ol.stops li.gone{text-decoration:line-through;color:var(--mute)}
+.st{white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);padding:20px 0}
+h2{font-size:22px;line-height:1.15;margin:28px 0 4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 8px}
+.dep{display:grid;grid-template-columns:56px 64px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
+.dep .tm{font-weight:800;font-variant-numeric:tabular-nums}
+footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
+</style>
+<div class="bar wrap"><span id="status">Loading live data…</span><button id="refresh" type="button">Refresh</button></div>
+<main class="wrap">
+  <div id="list"></div>
+  <section id="boardSec" hidden>
+    <h2 id="boardTitle">Live buses</h2>
+    <p class="sub" id="boardSub">Next 60 minutes. Tesla's own shift buses only show here if they are in the public VBB timetable.</p>
+    <div id="board"></div>
+  </section>
+</main>
+<footer class="wrap">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Refreshes every 30 seconds. Map © OpenStreetMap contributors, © CARTO.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const BASES = ['https://v6.vbb.transport.rest', 'https://v6.db.transport.rest'];
+const PLACES = {
+  osk:   {q: ['Berlin Ostkreuz', 'S Ostkreuz'], m: /ostkreuz/i, label: 'Ostkreuz'},
+  fang:  {q: ['Fangschleuse'], m: /fangschleuse/i, label: 'Fangschleuse'},
+  erk:   {q: ['S Erkner', 'Erkner Bahnhof'], m: /erkner/i, label: 'Erkner'},
+  tesla: {q: ['Tesla', 'Gigafactory Grünheide', 'Tesla Süd'], m: /tesla|gigafactory/i, label: 'Tesla', optional: true}
+};
+const TABS = {
+  best: {via: null, board: null, keep: null},
+  re:   {via: 'fang', board: 'fang', keep: /^(RE|RB)/i},
+  s:    {via: 'erk', board: 'erk', keep: /^S\s?\d/i}
+};
+const BBOX = {north: 52.54, south: 52.37, west: 13.43, east: 13.87};
+const REFRESH_MS = 30000;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = iso => iso ? new Date(iso).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}) : '–';
+const t = iso => iso ? new Date(iso).getTime() : NaN;
+const enc = encodeURIComponent;
+
+const st = {tab: 'best', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false};
+const stops = {}; // base -> {key: {id, name, lat, lon}}
+try {
+  st.reversed = localStorage.getItem('tc-rev') === '1';
+  st.tab = TABS[localStorage.getItem('tc-tab')] ? localStorage.getItem('tc-tab') : 'best';
+} catch (e) {}
+
+async function getJSON(url) {
+  const r = await fetch(url, {headers: {accept: 'application/json'}});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+async function resolve(base) {
+  if (stops[base]) return stops[base];
+  const out = {};
+  for (const [k, p] of Object.entries(PLACES)) {
+    for (const q of p.q) {
+      try {
+        const res = await getJSON(`${base}/locations?query=${enc(q)}&results=8&poi=false&addresses=false`);
+        const hit = (Array.isArray(res) ? res : []).find(x => (x.type === 'stop' || x.type === 'station') && p.m.test(x.name));
+        if (hit) { out[k] = {id: hit.id, name: hit.name, lat: hit.location?.latitude, lon: hit.location?.longitude}; break; }
+      } catch (e) { if (!p.optional) throw e; }
+    }
+    if (!out[k] && !p.optional) throw new Error('Station not found: ' + p.label);
+  }
+  return stops[base] = out;
+}
+
+function placeParam(prefix, p) {
+  if (p.id) return `${prefix}=${enc(p.id)}`;
+  return `${prefix}.latitude=${p.lat}&${prefix}.longitude=${p.lon}&${prefix}.address=${enc(p.name || 'My location')}`;
+}
+
+function ends(S) {
+  const tab = TABS[st.tab];
+  const home = st.fromMe && st.me ? {lat: st.me.lat, lon: st.me.lon, name: 'My location'} : S.osk;
+  const work = S.tesla || S[tab.via || 'fang'];
+  const via = tab.via && S.tesla ? S[tab.via] : null;
+  return st.reversed ? {from: work, to: home, via} : {from: home, to: work, via};
+}
+
+const productColor = l => {
+  const p = (l && l.product) || '', n = (l && l.name) || '';
+  if (/regional/i.test(p) || /^(RE|RB)/.test(n)) return 'var(--red)';
+  if (/suburban/i.test(p) || /^S\s?\d/.test(n)) return 'var(--green)';
+  if (/bus/i.test(p)) return 'var(--bus)';
+  if (/subway/i.test(p)) return '#115d91';
+  if (/tram/i.test(p)) return '#be1414';
+  return '#555';
+};
+const isTrain = l => l && /regional|suburban|national|express/i.test(l.product || '') || /^(RE|RB|S\s?\d|IC|EC|FEX)/.test((l && l.name) || '');
+
+async function loadJourneys(base) {
+  const S = await resolve(base);
+  const e = ends(S);
+  let q = `${base}/journeys?${placeParam('from', e.from)}&${placeParam('to', e.to)}&results=6&stopovers=true&remarks=true&language=en`;
+  if (e.via) q += `&via=${enc(e.via.id)}`;
+  const data = await getJSON(q);
+  let js = data.journeys || [];
+  const keep = TABS[st.tab].keep;
+  if (keep) {
+    const f = js.filter(j => j.legs.some(l => !l.walking && l.line && keep.test(l.line.name || '')));
+    if (f.length) js = f;
+  }
+  return {js, S, e};
+}
+
+async function loadTrip(base, tripId) {
+  try {
+    const d = await getJSON(`${base}/trips/${enc(tripId)}?stopovers=true&remarks=false&polyline=false&language=en`);
+    return d.trip || d;
+  } catch (e) { return null; }
+}
+
+async function loadBoard(base, S) {
+  const tab = TABS[st.tab];
+  const key = st.reversed ? (S.tesla ? 'tesla' : null) : tab.board;
+  if (!key || !S[key]) return null;
+  let q = `${base}/stops/${enc(S[key].id)}/departures?duration=60&results=14&remarks=false&language=en`;
+  if (base.includes('vbb')) q += '&suburban=false&subway=false&tram=false&ferry=false&express=false';
+  try {
+    const d = await getJSON(q);
+    return {at: S[key].name, list: d.departures || (Array.isArray(d) ? d : [])};
+  } catch (e) { return null; }
+}
+
+async function loadRadar(base) {
+  if (!base.includes('vbb')) return [];
+  try {
+    const d = await getJSON(`${base}/radar?north=${BBOX.north}&west=${BBOX.west}&south=${BBOX.south}&east=${BBOX.east}&results=200&duration=30&frames=1&polylines=false&language=en`);
+    return d.movements || (Array.isArray(d) ? d : []);
+  } catch (e) { return []; }
+}
+
+function sameStop(a, b) {
+  if (!a || !b) return false;
+  if (a.id && b.id && (a.id === b.id || String(a.id).endsWith(String(b.id)) || String(b.id).endsWith(String(a.id)))) return true;
+  const n = x => (x.name || '').replace(/^(S\+U|S|U)\s+/, '').split(' (')[0].trim();
+  return !!a.name && n(a) === n(b);
+}
+
+const arrT = s => t(s.arrival || s.plannedArrival || s.departure || s.plannedDeparture);
+const depT = s => t(s.departure || s.plannedDeparture || s.arrival || s.plannedArrival);
+
+function position(stopsArr) {
+  const now = Date.now();
+  const live = stopsArr.map((s, i) => ({s, i})).filter(x => !x.s.cancelled);
+  if (!live.length) return null;
+  for (const {s, i} of live) if (arrT(s) <= now && now < depT(s)) return {kind: 'at', i};
+  let last = -1;
+  for (const {s, i} of live) if (depT(s) <= now) last = i;
+  if (last === -1) return {kind: 'before', i: live[0].i};
+  if (last === live[live.length - 1].i) return {kind: 'done', i: last};
+  const next = live.find(x => x.i > last);
+  return {kind: 'between', i: last, j: next.i};
+}
+
+function trainLatLng(trip) {
+  if (!trip) return null;
+  const cl = trip.currentLocation;
+  if (cl && cl.latitude) return [cl.latitude, cl.longitude];
+  const s = trip.stopovers || [];
+  const p = position(s);
+  const ll = i => s[i] && s[i].stop && s[i].stop.location ? [s[i].stop.location.latitude, s[i].stop.location.longitude] : null;
+  if (!p) return null;
+  if (p.kind !== 'between') return ll(p.i);
+  const a = ll(p.i), b = ll(p.j);
+  if (!a || !b) return a || b;
+  const t0 = depT(s[p.i]), t1 = arrT(s[p.j]);
+  const f = t1 > t0 ? Math.min(1, Math.max(0, (Date.now() - t0) / (t1 - t0))) : 0;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+
+function delayBadge(sec, cancelled) {
+  if (cancelled) return '<span class="badge b-bad">Cancelled</span>';
+  if (sec == null) return '<span class="badge b-none">Timetable</span>';
+  const m = Math.round(sec / 60);
+  return m <= 0 ? '<span class="badge b-ok">On time</span>' : `<span class="badge ${m >= 5 ? 'b-bad' : 'b-late'}">+${m} min</span>`;
+}
+const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
+
+function legHtml(l) {
+  if (l.walking) {
+    const m = Math.max(1, Math.round((t(l.arrival) - t(l.departure)) / 60000) || 1);
+    return `<li><span class="ln" style="background:#6b7280">Walk</span><span>${m} min${l.distance ? ` · ${esc(l.distance)} m` : ''} to ${esc(l.destination && l.destination.name)}</span></li>`;
+  }
+  const pl = l.departurePlatform || l.plannedDeparturePlatform;
+  return `<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
+    <b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${pl ? ` · Pl. ${esc(pl)}` : ''}${l.cancelled ? ' <span class="badge b-bad">Cancelled</span>' : ''}
+    <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · towards ${esc(l.direction)}</small></span></li>`;
+}
+
+function posText(trip, leg) {
+  const s = trip && trip.stopovers ? trip.stopovers : (leg.stopovers || []);
+  if (!s.length) return '';
+  const p = position(s);
+  if (!p) return '';
+  const oi = s.findIndex(x => sameStop(x.stop, leg.origin));
+  const name = i => esc(s[i] && s[i].stop ? s[i].stop.name : '?');
+  const away = i => oi > i ? `<small>${oi - i} stop${oi - i === 1 ? '' : 's'} before ${name(oi)}</small>` : '';
+  const ln = esc(leg.line ? leg.line.name : 'Train');
+  if (p.kind === 'before') return `${ln} hasn't started yet<small>Leaves ${name(p.i)} at ${fmt(s[p.i].departure || s[p.i].plannedDeparture)}</small>`;
+  if (p.kind === 'at') return `${ln} is now at ${name(p.i)}${away(p.i)}`;
+  if (p.kind === 'between') return `${ln} is between ${name(p.i)} and ${name(p.j)}${away(p.j)}`;
+  return `${ln} has reached ${name(p.i)}`;
+}
+
+function stopsHtml(trip, leg) {
+  const s = trip && trip.stopovers ? trip.stopovers : (leg.stopovers || []);
+  const p = position(s);
+  const oi = s.findIndex(x => sameStop(x.stop, leg.origin));
+  const di = s.findIndex(x => sameStop(x.stop, leg.destination));
+  return `<ol class="stops" style="--c:${productColor(leg.line)}">` + s.map((x, i) => {
+    const c = [];
+    if (p && (i < p.i || (p.kind !== 'at' && p.kind !== 'before' && i === p.i))) c.push('past');
+    if (p && p.kind === 'at' && i === p.i) c.push('here');
+    if (i === oi || i === di) c.push('key');
+    if (x.cancelled) c.push('gone');
+    return `<li class="${c.join(' ')}"><span>${esc(x.stop && x.stop.name)}</span><span class="st">${fmt(x.plannedDeparture || x.plannedArrival)}${late(x.departureDelay ?? x.arrivalDelay)}</span></li>`;
+  }).join('') + '</ol>';
+}
+
+function render() {
+  const list = $('list');
+  if (!st.items.length) {
+    list.innerHTML = '<p class="empty">No connections found for the next hours. Late at night trains and buses run rarely — pull to refresh later.</p>';
+    return;
+  }
+  list.innerHTML = st.items.map(({j, trip, leg}, idx) => {
+    const legs = j.legs;
+    const real = legs.filter(l => !l.walking);
+    const first = legs[0], last = legs[legs.length - 1];
+    const cancelled = real.some(l => l.cancelled);
+    const dep = first.departure || first.plannedDeparture;
+    const delayed = first.departure && first.plannedDeparture && first.departure !== first.plannedDeparture;
+    const mins = Math.round((t(last.arrival || last.plannedArrival) - t(dep)) / 60000);
+    const changes = Math.max(0, real.length - 1);
+    const warns = [...new Set(legs.flatMap(l => l.remarks || []).filter(r => r.type === 'warning' || r.type === 'status').map(r => r.summary || r.text).filter(Boolean))].slice(0, 3);
+    const tid = leg && leg.tripId;
+    const pos = leg ? posText(trip, leg) : '';
+    return `<article class="card${cancelled ? ' cx' : ''}${tid && tid === st.sel ? ' sel' : ''}">
+      <div class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(first.plannedDeparture)}</span>` : ''}${delayBadge(first.walking ? (real[0] && real[0].departureDelay) : first.departureDelay, cancelled)}
+      <span class="dur">arr. <b>${fmt(last.arrival || last.plannedArrival)}</b> · ${isNaN(mins) ? '' : mins + ' min'} · ${changes} change${changes === 1 ? '' : 's'}</span></div>
+      <ul class="legs">${legs.map(legHtml).join('')}</ul>
+      ${pos ? `<div class="pos">${pos}</div>` : ''}
+      ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
+      ${tid ? `<div class="btns"><button type="button" data-map="${idx}">Show on map</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? 'Hide stops' : 'All stops'}</button></div>` : ''}
+      ${tid && st.open.has(tid) ? stopsHtml(trip, leg) : ''}
+    </article>`;
+  }).join('');
+}
+
+function renderBoard(b) {
+  const sec = $('boardSec');
+  if (!b) { sec.hidden = true; return; }
+  sec.hidden = false;
+  $('boardTitle').textContent = `Live buses & shuttles at ${b.at}`;
+  $('board').innerHTML = b.list.length ? b.list.map(d => `<div class="dep">
+      <span class="tm">${fmt(d.plannedWhen || d.when)}${late(d.delay)}</span>
+      <span class="ln" style="background:${productColor(d.line)}">${esc(d.line ? d.line.name : '?')}</span>
+      <span>${esc(d.direction)}${d.platform ? `<small style="display:block;color:var(--mute);font-size:14px">Stop/Pl. ${esc(d.platform)}</small>` : ''}</span>
+      ${d.cancelled ? '<span class="badge b-bad">Cancelled</span>' : delayBadge(d.delay, false)}
+    </div>`).join('') : '<p class="empty">No buses or shuttles in the next 60 minutes.</p>';
+}
+
+/* ---------- map ---------- */
+let map = null, L_route = null, L_radar = null, L_keys = null, trainM = null, meM = null;
+function initMap() {
+  if (!window.L) { $('mapNote').textContent = 'Map unavailable offline'; return; }
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  map = L.map('map', {zoomControl: true, attributionControl: true}).setView([52.45, 13.66], 11);
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
+    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO'
+  }).addTo(map);
+  L_radar = L.layerGroup().addTo(map);
+  L_route = L.layerGroup().addTo(map);
+  L_keys = L.layerGroup().addTo(map);
+  $('mapNote').textContent = 'Blue = your train · dots = all trains & buses now';
+}
+
+function drawKeys(S) {
+  if (!map) return;
+  L_keys.clearLayers();
+  for (const k of ['osk', 'erk', 'fang', 'tesla']) {
+    const s = S[k];
+    if (!s || !s.lat) continue;
+    L.circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
+      .bindTooltip(esc(PLACES[k].label), {permanent: true, direction: 'top', className: 'key', offset: [0, -6]}).addTo(L_keys);
+  }
+}
+
+function drawRadar(moves) {
+  if (!map) return;
+  L_radar.clearLayers();
+  for (const m of moves.slice(0, 200)) {
+    if (!m.location || !m.location.latitude) continue;
+    const name = m.line ? m.line.name : '';
+    L.circleMarker([m.location.latitude, m.location.longitude], {radius: 5, weight: 1.5, color: '#fff', fillColor: productColor(m.line).replace('var(--red)', '#e6261f').replace('var(--green)', '#008d4f').replace('var(--bus)', '#a5027d'), fillOpacity: .95})
+      .bindTooltip(`${esc(name)} → ${esc(m.direction)}`).addTo(L_radar);
+  }
+}
+
+function drawSelected(fit) {
+  if (!map) return;
+  L_route.clearLayers();
+  if (trainM) { trainM.remove(); trainM = null; }
+  const item = st.items.find(x => x.leg && x.leg.tripId === st.sel);
+  if (!item || !item.trip || !item.trip.stopovers) return;
+  const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
+  const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
+  const col = productColor(item.leg.line).replace('var(--red)', '#e6261f').replace('var(--green)', '#008d4f').replace('var(--bus)', '#a5027d');
+  if (pts.length > 1) L.polyline(pts, {color: col, weight: 5, opacity: .8}).addTo(L_route);
+  s.forEach(x => L.circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 4, color: col, weight: 2, fillColor: '#fff', fillOpacity: 1})
+    .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
+  const ll = trainLatLng(item.trip);
+  if (ll) {
+    trainM = L.marker(ll, {icon: L.divIcon({className: '', html: `<div class="trainpin">${esc(item.leg.line ? item.leg.line.name : 'Train')}</div>`, iconSize: [48, 26], iconAnchor: [24, 13]}), zIndexOffset: 1000}).addTo(map);
+  }
+  if (fit && pts.length) {
+    const b = L.latLngBounds(pts);
+    if (ll) b.extend(ll);
+    if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
+    map.fitBounds(b, {padding: [30, 30]});
+  }
+}
+
+function drawMe() {
+  if (!map) return;
+  if (meM) { meM.remove(); meM = null; }
+  if (st.me) meM = L.marker([st.me.lat, st.me.lon], {icon: L.divIcon({className: '', html: '<div class="mepin"></div>', iconSize: [18, 18], iconAnchor: [9, 9]})}).bindTooltip('You').addTo(map);
+}
+
+/* ---------- refresh loop ---------- */
+async function refresh() {
+  if (st.busy) return;
+  st.busy = true;
+  $('status').textContent = 'Updating…';
+  let err = null;
+  for (const base of BASES) {
+    try {
+      const {js, S} = await loadJourneys(base);
+      const items = await Promise.all(js.slice(0, 5).map(async (j, i) => {
+        const leg = j.legs.find(l => !l.walking && isTrain(l.line)) || j.legs.find(l => !l.walking);
+        const trip = leg && leg.tripId && i < 4 ? await loadTrip(base, leg.tripId) : null;
+        return {j, trip, leg};
+      }));
+      const [board, radar] = await Promise.all([loadBoard(base, S), loadRadar(base)]);
+      st.items = items; st.base = base;
+      const firstSel = !st.sel || !items.some(x => x.leg && x.leg.tripId === st.sel);
+      if (firstSel) st.sel = (items.find(x => x.trip) || {}).leg?.tripId || null;
+      render(); renderBoard(board);
+      drawKeys(S); drawRadar(radar); drawSelected(firstSel || st.fitted !== st.sel); st.fitted = st.sel; drawMe();
+      setNames(S);
+      $('status').textContent = `Updated ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} live feed`;
+      err = null;
+      break;
+    } catch (e) { err = e; }
+  }
+  if (err) $('status').textContent = `Couldn't load live data (${err.message}). Retrying in 30 s.`;
+  st.busy = false;
+}
+
+function setNames(S) {
+  const home = st.fromMe && st.me ? 'My location' : 'Berlin Ostkreuz';
+  const work = S && S.tesla ? 'Tesla Gigafactory' : 'Fangschleuse (Tesla)';
+  const via = TABS[st.tab].via ? ` via ${PLACES[TABS[st.tab].via].label}` : '';
+  $('fromName').textContent = st.reversed ? work : home;
+  $('toName').textContent = (st.reversed ? home : work) + via;
+}
+
+function setTab(tab) {
+  st.tab = tab; st.sel = null;
+  try { localStorage.setItem('tc-tab', tab); } catch (e) {}
+  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
+  $('list').innerHTML = ''; $('boardSec').hidden = true;
+  setNames(stops[st.base]); refresh();
+}
+
+/* ---------- events ---------- */
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+$('swap').addEventListener('click', () => {
+  st.reversed = !st.reversed; st.sel = null;
+  try { localStorage.setItem('tc-rev', st.reversed ? '1' : '0'); } catch (e) {}
+  setNames(stops[st.base]); $('list').innerHTML = ''; refresh();
+});
+$('refresh').addEventListener('click', refresh);
+$('list').addEventListener('click', e => {
+  const m = e.target.closest('[data-map]');
+  if (m) {
+    const it = st.items[+m.dataset.map];
+    if (it && it.leg) { st.sel = it.leg.tripId; render(); drawSelected(true); st.fitted = st.sel; $('mapBox').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    return;
+  }
+  const s = e.target.closest('[data-stops]');
+  if (s) { const id = s.dataset.stops; st.open.has(id) ? st.open.delete(id) : st.open.add(id); render(); }
+});
+
+$('meBtn').addEventListener('click', () => {
+  if (st.fromMe) {
+    st.fromMe = false; $('meBtn').setAttribute('aria-pressed', 'false'); $('meBtn').textContent = 'Use my location'; $('meInfo').textContent = '';
+    setNames(stops[st.base]); refresh(); return;
+  }
+  if (!navigator.geolocation) { $('meInfo').textContent = 'Location is not available in this browser.'; return; }
+  $('meInfo').textContent = 'Finding your location…';
+  navigator.geolocation.getCurrentPosition(async p => {
+    st.me = {lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5)};
+    st.fromMe = true; $('meBtn').setAttribute('aria-pressed', 'true'); $('meBtn').textContent = 'From Ostkreuz instead';
+    $('meInfo').textContent = 'Routes now start from where you are.';
+    drawMe(); setNames(stops[st.base]); st.sel = null; refresh();
+    try {
+      const base = st.base || BASES[0];
+      const near = await getJSON(`${base}/locations/nearby?latitude=${st.me.lat}&longitude=${st.me.lon}&results=1&distance=2000&poi=false`);
+      const n = Array.isArray(near) ? near[0] : null;
+      if (n) $('meInfo').textContent = `Nearest stop: ${n.name}${n.distance != null ? ` (${n.distance} m)` : ''}. Routes start from your location.`;
+    } catch (e) {}
+  }, err => {
+    $('meInfo').textContent = err.code === 1 ? 'Location permission was denied — allow it in your browser settings to plan from where you are.' : 'Could not get your location. Try again outdoors or with GPS on.';
+  }, {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+});
+
+/* ---------- install as app ---------- */
+let deferred = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) $('install').hidden = false; });
+window.addEventListener('appinstalled', () => { $('install').hidden = true; deferred = null; });
+if (isIOS && !standalone) $('install').hidden = false;
+$('install').addEventListener('click', async () => {
+  if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) {} deferred = null; $('install').hidden = true; }
+  else { const h = $('iosHint'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; }
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === st.tab ? 'true' : 'false');
+initMap();
+setNames();
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+// move the train marker smoothly between refreshes
+setInterval(() => { if (!document.hidden && trainM) { const it = st.items.find(x => x.leg && x.leg.tripId === st.sel); const ll = it && trainLatLng(it.trip); if (ll) trainM.setLatLng(ll); } }, 5000);
+}
+</script>
+</body>
+</html>

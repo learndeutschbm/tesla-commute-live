@@ -68,6 +68,8 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .trainpin{background:var(--blue);color:#fff;font:800 12px/1 Figtree,system-ui,sans-serif;padding:6px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 0 0 6px rgba(10,92,255,.25);white-space:nowrap;text-align:center}
 .mepin{width:18px;height:18px;border-radius:50%;background:#111418;border:3px solid #fff;box-shadow:0 0 0 6px rgba(17,20,24,.2)}
 .leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
+#map.far .leaflet-tooltip.near{display:none}
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
 </style>
 <div id="mapBox" class="wrap"><div id="map"></div><div id="mapNote">Map loading…</div></div>
 
@@ -122,7 +124,7 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
     <div id="board"></div>
   </section>
 </main>
-<footer class="wrap">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Refreshes every 30 seconds. Map © OpenStreetMap contributors, © CARTO.</footer>
+<footer class="wrap">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Refreshes every 30 seconds. Map © OpenStreetMap contributors.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -380,9 +382,11 @@ function initMap() {
   if (!window.L) { $('mapNote').textContent = 'Map unavailable offline'; return; }
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   map = L.map('map', {zoomControl: true, attributionControl: true}).setView([52.45, 13.66], 11);
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
-    maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', className: dark ? 'dark-tiles' : ''
   }).addTo(map);
+  const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
+  map.on('zoomend', near); near();
   L_radar = L.layerGroup().addTo(map);
   L_route = L.layerGroup().addTo(map);
   L_keys = L.layerGroup().addTo(map);
@@ -396,7 +400,7 @@ function drawKeys(S) {
     const s = S[k];
     if (!s || !s.lat) continue;
     L.circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
-      .bindTooltip(esc(PLACES[k].label), {permanent: true, direction: 'top', className: 'key', offset: [0, -6]}).addTo(L_keys);
+      .bindTooltip(esc(PLACES[k].label), {permanent: true, direction: 'top', className: k === 'osk' ? 'key' : 'key near', offset: [0, -6]}).addTo(L_keys);
   }
 }
 
@@ -428,7 +432,15 @@ function drawSelected(fit) {
     trainM = L.marker(ll, {icon: L.divIcon({className: '', html: `<div class="trainpin">${esc(item.leg.line ? item.leg.line.name : 'Train')}</div>`, iconSize: [48, 26], iconAnchor: [24, 13]}), zIndexOffset: 1000}).addTo(map);
   }
   if (fit && pts.length) {
-    const b = L.latLngBounds(pts);
+    // zoom to your part of the trip (from where the train is now to where you get off), not the whole line
+    const oi = s.findIndex(x => sameStop(x.stop, item.leg.origin));
+    const di = s.findIndex(x => sameStop(x.stop, item.leg.destination));
+    const p = position(s);
+    const a = Math.max(0, Math.min(p ? p.i : 0, oi >= 0 ? oi : 0));
+    const z = di >= 0 ? di : s.length - 1;
+    const seg = pts.slice(a, Math.max(a + 1, z) + 1);
+    const b = L.latLngBounds(seg.length > 1 ? seg : pts);
+    for (const k of ['osk', 'tesla']) { const S = stops[st.base]; if (S && S[k] && S[k].lat) b.extend([S[k].lat, S[k].lon]); }
     if (ll) b.extend(ll);
     if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
     map.fitBounds(b, {padding: [30, 30]});

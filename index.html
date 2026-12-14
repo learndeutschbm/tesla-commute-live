@@ -217,6 +217,7 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
 <div class="bar wrap"><span id="status">Loading live data…</span><button id="refresh" type="button" data-t="refresh">Refresh</button></div>
 <main class="wrap">
   <div id="list"></div>
+  <section id="altSec" hidden><h2 id="altTitle">S3 alternative</h2><p class="sub" id="altSub"></p><div id="alt"></div></section>
   <section id="shutSec" hidden>
     <h2 data-t="m2Title">Tesla shuttle M2 from Tesla North</h2>
     <p class="sub" data-t="m2Sub">Reference times from the M2 timetable. They may change, so tap “Edit times” to update them. They're saved on this phone only.</p>
@@ -419,6 +420,33 @@ async function loadJourneys(base) {
     if (f.length) js = f;
   }
   return {js, S};
+}
+
+// S3 alternatives for the RE1 tab: same trip via Erkner without the RE1
+async function loadAlt(base, S) {
+  if (!TABS[st.tab].shuttle) return null;
+  let extra = st.when ? `&${st.when.mode === 'arr' ? 'arrival' : 'departure'}=${enc(new Date(st.when.ms).toISOString())}` : '';
+  if (base.includes('vbb')) extra += '&regional=false&express=false';
+  try {
+    const js = (await getJSON(journeysURL(base, ends(S, 's'), extra).replace('results=6', 'results=4'))).journeys || [];
+    return js.filter(j => j.legs.some(l => !l.walking && l.line && /^S\s?\d/i.test(l.line.name || ''))).slice(0, 3);
+  } catch (e) { return null; }
+}
+function renderAlt(list) {
+  const sec = $('altSec');
+  if (!list || !list.length) { sec.hidden = true; return; }
+  sec.hidden = false;
+  $('altTitle').textContent = L('S3 alternative', 'S3-Alternative', 'S3 പകരം വഴി');
+  $('altSub').textContent = L('Via Erkner without the RE1 — handy if the RE1 is late or full.', 'Über Erkner ohne RE1 – praktisch, wenn der RE1 spät oder voll ist.', 'RE1 ഇല്ലാതെ Erkner വഴി — RE1 വൈകുകയോ നിറയുകയോ ചെയ്താൽ ഉപകാരപ്പെടും.');
+  $('alt').innerHTML = list.map(j => {
+    const first = j.legs[0], real = j.legs.filter(l => !l.walking), changes = Math.max(0, real.length - 1);
+    const dep = first.departure || first.plannedDeparture;
+    return `<article class="card${jCancelled(j) ? ' cx' : ''}">
+      <div class="cd">${t(dep) > Date.now() ? `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}` : L('Leaving now / left', 'Fährt gerade / weg')}</div>
+      <div class="top"><span class="time">${fmt(dep)}</span>${delayBadge(real[0] && real[0].departureDelay, jCancelled(j))}
+      <span class="dur">${L('arr.', 'an')} <b>${clock(jArr(j))}</b> · ${dur(t(dep), jArr(j))} · ${plural(changes, 'change', 'changes', 'Umstieg', 'Umstiege')}</span></div>
+      <ul class="legs">${j.legs.map(legHtml).join('')}</ul></article>`;
+  }).join('');
 }
 
 async function loadTrip(base, tripId) {
@@ -1023,12 +1051,12 @@ async function refresh() {
         const trip = leg && leg.tripId && i < 4 ? await loadTrip(base, leg.tripId) : null;
         return {j, trip, leg};
       }));
-      const [board, radar, plan, home] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S), buildHome(base, S)]);
+      const [board, radar, plan, home, alt] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S), buildHome(base, S), loadAlt(base, S)]);
       st.items = items; st.base = base; st.plan = plan; st.home = home;
       await checkDisruption(base, S);
       const firstSel = !st.sel || !items.some(x => x.leg && x.leg.tripId === st.sel);
       if (firstSel) st.sel = (items.find(x => x.trip) || {}).leg?.tripId || null;
-      render(); renderBoard(board); renderShuttle(); renderPlan(); renderHome(); renderBanner();
+      render(); renderAlt(alt); renderBoard(board); renderShuttle(); renderPlan(); renderHome(); renderBanner();
       drawKeys(S); drawRadar(radar); drawSelected(firstSel || st.fitted !== st.sel); st.fitted = st.sel; drawMe();
       setNames(S); checkAlerts();
       $('status').textContent = `${L('Updated', 'Aktualisiert')} ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
@@ -1052,7 +1080,7 @@ function setTab(tab) {
   st.tab = tab; st.sel = null;
   store.set('tc-tab', tab);
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
-  $('list').innerHTML = ''; $('boardSec').hidden = true; renderShuttle();
+  $('list').innerHTML = ''; $('boardSec').hidden = true; $('altSec').hidden = true; renderShuttle();
   setNames(stops[st.base]); refresh();
 }
 

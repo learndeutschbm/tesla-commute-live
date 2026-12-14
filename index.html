@@ -107,6 +107,11 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .plancard li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.15)}
 .plancard li small{display:block;opacity:.8;font-size:14px}
 .plancard .ok{color:#7be3a6;font-weight:700}.plancard .bad{color:#ff9c96;font-weight:700}
+.opts{margin-top:14px;border-top:1px solid rgba(255,255,255,.15);padding-top:10px}
+.opt{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 10px;border-radius:10px;margin-top:6px;background:rgba(255,255,255,.06)}
+.opt.me{box-shadow:inset 0 0 0 2px #7aa7ff}
+.opt small{display:block;opacity:.85;font-size:14px}
+.opt button{min-height:44px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600;cursor:pointer}
 .plancard .btns button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 </style>
 <div id="banner" class="wrap"></div>
@@ -672,6 +677,14 @@ function shiftTime() {
   return ms;
 }
 
+const jKey = j => { const l = jMainLeg(j); return l ? `${l.line ? l.line.name : ''}|${l.plannedDeparture}` : String(jDep(j)); };
+// what one train option means for the shift: which M2 it catches, when I'm at my stop, how early or late
+function optionInfo(o, shiftMs) {
+  const tr = m2After(jArr(o));
+  const at = tr ? myFirst(tr).t : NaN;
+  return {j: o, key: jKey(o), tr, at, spare: Math.round((shiftMs - at) / 60000), leaveBy: jDep(o) - (st.fromMe ? 0 : cfg.homeWalk) * 60000};
+}
+
 async function buildPlan(base, S) {
   const shiftMs = shiftTime();
   if (!shiftMs || st.reversed) return null;
@@ -691,15 +704,49 @@ async function buildPlan(base, S) {
   const okFits = fits.filter(x => !jCancelled(x)).sort(byDep);
   const latestFit = fits.slice().sort(byDep).pop();
   // if the usual (latest) train is cancelled, fall back to the latest one that still runs
-  const j = okFits.length ? okFits[okFits.length - 1] : (latestFit || pool.slice().sort(byDep).pop() || null);
+  let j = okFits.length ? okFits[okFits.length - 1] : (latestFit || pool.slice().sort(byDep).pop() || null);
   const earlier = !!(j && latestFit && j !== latestFit);
   if (!j) return {shiftMs, tr, needArr, none: true};
+  // the next train after the planned one ("if you miss it")
+  let later = [];
+  try {
+    const lj = (await getJSON(journeysURL(base, e, `&departure=${enc(new Date(jDep(j) + 60000).toISOString())}`).replace('results=6', 'results=2'))).journeys || [];
+    later = lj.filter(x => x.legs.some(l => !l.walking && l.line && /^(RE|RB)/i.test(l.line.name || '')));
+  } catch (err) {}
+  const seen = new Set(), opts = [];
+  for (const o of [...pool, ...later].sort(byDep)) { const k = jKey(o); if (!seen.has(k)) { seen.add(k); opts.push(o); } }
+  // a train the person picked ("I'm on this train") wins while it is still in the list
+  const picked = store.json('tc-pick', null);
+  let pickedOn = false;
+  if (picked && picked.shift === shiftMs) { const pj = opts.find(o => jKey(o) === picked.key); if (pj) { j = pj; pickedOn = true; } }
+  const i = opts.findIndex(o => jKey(o) === jKey(j));
+  const around = opts.filter((o, k) => k >= i - 1 && k <= i + 1 && jDep(o) > Date.now() - 45 * 60000);
+  const options = around.map(o => optionInfo(o, shiftMs));
   const walkHome = st.fromMe ? 0 : cfg.homeWalk;
   const leaveBy = jDep(j) - walkHome * 60000;
-  const missesBus = jArr(j) > needArr + 60000; // live delay breaks the M2 connection
+  const caught = m2After(jArr(j));
+  const missesBus = !pickedOn && (!caught || myFirst(caught).t > target); // live delay breaks the M2 connection
   const broken = jCancelled(j) || jDelayMin(j) >= DISRUPT_MIN || missesBus;
   const leg = jMainLeg(j);
-  return {shiftMs, tr, needArr, j, leaveBy, broken, missesBus, earlier, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
+  return {shiftMs, tr: m2After(jArr(j)) || tr, needArr, j, leaveBy, broken, missesBus, earlier: earlier && !pickedOn, pickedOn, options, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
+}
+
+function optionsHtml(p) {
+  if (!p.options || p.options.length < 2) return '';
+  const mine = jKey(p.j);
+  const iMine = p.options.findIndex(o => o.key === mine);
+  return `<div class="opts"><div class="k">${L('Earlier and later trains', 'Frühere und spätere Züge', 'നേരത്തെയും പിന്നീടുമുള്ള ട്രെയിനുകൾ')}</div>` + p.options.map((o, k) => {
+    const leg = jMainLeg(o.j);
+    const tag = o.key === mine ? (p.pickedOn ? L("You're on this one", 'Du bist in diesem', 'നിങ്ങൾ ഇതിലാണ്') : L('Planned', 'Geplant', 'പ്ലാൻ ചെയ്തത്')) : k < iMine ? L('Previous train', 'Vorheriger Zug', 'മുമ്പത്തെ ട്രെയിൻ') : L('If you miss it', 'Wenn du ihn verpasst', 'നഷ്ടപ്പെട്ടാൽ');
+    const fit = isNaN(o.at) ? `<span class="bad">${L('No M2 saved after it', 'Kein M2 danach gespeichert', 'ഇതിന് ശേഷം M2 ഇല്ല')}</span>`
+      : o.spare >= 0 ? `<span class="ok">${L(`${o.spare} min before shift`, `${o.spare} Min. vor Schicht`, `ഷിഫ്റ്റിന് ${o.spare} മിനിറ്റ് മുമ്പ്`)}</span>`
+      : `<span class="bad">${L(`${-o.spare} min late`, `${-o.spare} Min. zu spät`, `${-o.spare} മിനിറ്റ് വൈകും`)}</span>`;
+    return `<div class="opt${o.key === mine ? ' me' : ''}">
+      <div><b>${esc(tag)}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(o.j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} → ${clock(jArr(o.j))}
+      <small>${o.tr ? `M2 ${clock(o.tr.t0)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}</small></div>
+      ${o.key === mine && p.pickedOn ? `<button type="button" data-unpick="1">${L('Undo', 'Zurück', 'പഴയപടി')}</button>` : o.key === mine ? '' : `<button type="button" data-pick="${esc(o.key)}">${L("I'm on this train", 'Ich bin in diesem Zug', 'ഞാൻ ഈ ട്രെയിനിലാണ്')}</button>`}
+    </div>`;
+  }).join('') + '</div>';
 }
 
 function renderPlan() {
@@ -721,9 +768,10 @@ function renderPlan() {
   const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`, `ഷിഫ്റ്റിന് ${spare} മിനിറ്റ് മുമ്പ് നിങ്ങളുടെ സ്റ്റോപ്പിൽ`)}</span>`);
   box.innerHTML = `<div class="plancard">
     <div class="k">${shiftTxt}</div>
-    <div class="big">${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span></div>
+    <div class="big">${p.pickedOn && jDep(j) <= Date.now() ? `${L('On the train', 'Im Zug', 'ട്രെയിനിൽ')} · ${clock(jArr(j))}<span>${L('arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(jArr(j))}</span>` : `${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span>`}</div>
     ${status}
     <ol>${steps.join('')}</ol>
+    ${optionsHtml(p)}
     <div class="btns"><button type="button" id="planShare">${L('Share my trip', 'Fahrt teilen')}</button><button type="button" id="planEdit">${L('Change shift', 'Schicht ändern')}</button></div>
   </div>`;
 }
@@ -1015,6 +1063,9 @@ $('list').addEventListener('click', e => {
 $('plan').addEventListener('click', e => {
   if (e.target.id === 'planShare' && st.plan && st.plan.j) shareTrip(st.plan.j);
   if (e.target.id === 'planEdit') { openSettings(true); $('shift').focus(); }
+  const pk = e.target.closest('[data-pick]');
+  if (pk && st.plan) { store.set('tc-pick', JSON.stringify({shift: st.plan.shiftMs, key: pk.dataset.pick})); toast(L('Plan and alerts now follow this train', 'Plan und Alarm folgen jetzt diesem Zug', 'പ്ലാനും അലേർട്ടും ഇനി ഈ ട്രെയിൻ അനുസരിച്ച്')); refresh(); }
+  if (e.target.closest('[data-unpick]')) { store.set('tc-pick', null); refresh(); }
 });
 $('shutSave').addEventListener('click', () => {
   const list = parseTimes($('shutTimes').value);

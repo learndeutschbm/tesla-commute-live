@@ -1,6 +1,6 @@
 // App shell cache. Live train data is never cached: it always comes from the network.
-const CACHE = 'tesla-commute-v14';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'tesla-commute-v15';
+const SHELL = ['./', './index.html', './?go=work', './?go=home', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -10,7 +10,13 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // APIs, map tiles, CDN: straight to network
+  if (e.request.method !== 'GET') return;
+  // map library and fonts: cache first, so the app still opens without signal
+  if (url.host === 'cdnjs.cloudflare.com' || url.host === 'fonts.googleapis.com' || url.host === 'fonts.gstatic.com') {
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })));
+    return;
+  }
+  if (url.origin !== location.origin) return; // live train data and map tiles: always from the network
   // Network first so new deploys show up at once; cache only as offline fallback
   e.respondWith(fetch(e.request).then(r => {
     const copy = r.clone();

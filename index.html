@@ -70,6 +70,12 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .chips button,.pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
 .pill.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .note{color:var(--mute);font-size:14px;margin:6px 0 0}
+.rota{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center;margin-bottom:8px}
+.rota input{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:0 8px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#wakeBar .chip{background:var(--blue);color:#fff}
+#wakeBar .chip button{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.punct{font-size:13px;color:var(--mute);margin-top:4px}
 </style>
 <section id="settings" class="wrap" hidden>
   <h2 data-t="settings">Settings</h2>
@@ -93,6 +99,25 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
     <label class="f"><span data-t="alerts">Leave-now alerts</span>
       <span class="row"><input type="checkbox" id="alerts"><span data-t="alertsHelp">Buzz 10 min before and when it's time to leave, and if my train is disrupted</span></span>
       <small id="alertMsg"></small></label>
+    <label class="f"><span id="lWake">Wake me before my stop</span>
+      <span class="row"><input type="checkbox" id="wakeOn"><span id="lWakeHelp">Buzz before my train reaches my station</span></span></label>
+    <label class="f"><span id="lWakeMin">Minutes before arrival</span><input type="number" id="wakeMin" min="1" max="15" inputmode="numeric"></label>
+    <label class="f"><span id="lVoice">Say it out loud</span>
+      <span class="row"><input type="checkbox" id="voiceOn"><span id="lVoiceHelp">Also speak “Next stop …”</span></span></label>
+    <div class="f"><span id="lDays">Work days</span><div class="chips" id="days"></div></div>
+    <label class="f"><span id="lRota">Rotating shifts</span>
+      <span class="row"><input type="checkbox" id="rotaOn"><span id="lRotaHelp">Early, late and night weeks change by themselves</span></span></label>
+    <div class="f" id="rotaBox" hidden>
+      <div class="rota">
+        <span></span><span id="lStart">Start</span><span id="lEnd">End</span>
+        <span id="lE">Early</span><input type="time" id="rE1"><input type="time" id="rE2">
+        <span id="lL">Late</span><input type="time" id="rL1"><input type="time" id="rL2">
+        <span id="lN">Night</span><input type="time" id="rN1"><input type="time" id="rN2">
+      </div>
+      <label class="f"><span id="lPat">Week order (E = early, L = late, N = night, X = week off)</span><input type="text" id="rPat" placeholder="E L N" autocomplete="off"></label>
+      <label class="f"><span id="lRStart">The first week in that order starts on</span><input type="date" id="rStart"></label>
+      <small id="rotaNow"></small>
+    </div>
   </div>
   <div class="btns"><button type="button" id="testAlert" data-t="testAlert">Test alert</button><button type="button" id="setClose" data-t="done">Done</button></div>
 </section>
@@ -120,6 +145,7 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .plancard .btns button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 </style>
 <div id="banner" class="wrap"></div>
+<div id="wakeBar" class="wrap" style="padding:0 16px"></div>
 <div id="plan" class="wrap"></div>
 <div id="homeplan" class="wrap"></div>
 
@@ -229,6 +255,9 @@ footer{color:var(--mute);font-size:13px;padding:0 16px 40px}
       <p class="sub" id="ttHelp"></p>
       <label class="f"><span>Tesla North → Drive Unit</span><textarea id="ttWork" rows="6"></textarea></label>
       <label class="f"><span>Drive Unit → Tesla North</span><textarea id="ttHome" rows="6"></textarea></label>
+      <p class="sub" id="weHelp">Weekend (Sat–Sun). Leave empty to use the weekday times.</p>
+      <label class="f"><span id="lWeW">Weekend: Tesla North → Drive Unit</span><textarea id="ttWorkWe" rows="3"></textarea></label>
+      <label class="f"><span id="lWeH">Weekend: Drive Unit → Tesla North</span><textarea id="ttHomeWe" rows="3"></textarea></label>
       <label class="f"><span id="m2LoopLbl">M2 loop departures from Tesla North (used for other factory stops)</span><textarea id="shutTimes" rows="2"></textarea></label>
       <div class="btns"><button type="button" id="shutSave" data-t="saveTimes">Save times</button><button type="button" id="shutReset" data-t="resetTimes">Reset to reference</button></div>
       <p class="sub" id="shutMsg"></p>
@@ -361,8 +390,14 @@ const cfg = {
   shift: store.get('tc-shift', ''),            // "06:00" or ''
   shiftEnd: store.get('tc-shiftend', ''),      // "14:30" or ''
   early: +store.get('tc-early', '10') || 0,
-  alerts: store.get('tc-alerts') === '1'
+  alerts: store.get('tc-alerts') === '1',
+  wake: store.get('tc-wakeon', '1') === '1',
+  wakeMin: +store.get('tc-wakemin', '3') || 3,
+  voice: store.get('tc-voice') === '1',
+  days: store.get('tc-days', '1,2,3,4,5').split(',').filter(x => x !== '').map(Number), // JS weekdays, 0 = Sunday
+  rota: store.json('tc-rota', {on: false, E: ['', ''], L: ['', ''], N: ['', ''], pat: 'E L N', start: ''})
 };
+const params = new URLSearchParams(location.search);
 const notified = store.json('tc-notified', {});
 const stops = {}; // base -> {key: {id, name, lat, lon}}
 
@@ -651,7 +686,8 @@ function render() {
       <ul class="legs">${shuttleRow('before', j)}${legs.map(legHtml).join('')}${shuttleRow('after', j)}</ul>
       ${pos ? `<div class="pos">${pos}</div>` : ''}
       ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
-      <div class="btns">${tid ? `<button type="button" data-map="${idx}">${L('Show on map', 'Auf Karte')}</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? L('Hide stops', 'Halte ausblenden') : L('All stops', 'Alle Halte')}</button>` : ''}<button type="button" data-share="${idx}">${L('Share my trip', 'Fahrt teilen')}</button></div>
+      <div class="btns">${tid ? `<button type="button" data-map="${idx}">${L('Show on map', 'Auf Karte')}</button><button type="button" data-stops="${esc(tid)}">${st.open.has(tid) ? L('Hide stops', 'Halte ausblenden') : L('All stops', 'Alle Halte')}</button>` : ''}<button type="button" data-share="${idx}">${L('Share my trip', 'Fahrt teilen')}</button>${wake && wake.key === jKey(j) ? `<button type="button" data-wakeoff="1">${L('Wake-up on ✓', 'Wecker an ✓', 'ഉണർത്തൽ ഓൺ ✓')}</button>` : `<button type="button" data-wake="${idx}">${L('Wake me before', 'Wecken vor', 'ഇതിന് മുമ്പ് ഉണർത്തുക:')} ${esc((lastTrainLeg(j).destination || {}).name || '')}</button>`}</div>
+      ${punctTxt(j) ? `<div class="punct">${punctTxt(j)}</div>` : ''}
       ${tid && st.open.has(tid) ? stopsHtml(trip, leg) : ''}
     </article>`;
   }).join('') + moreBtns().replace(/<button type="button" data-earlier[^]*?<\/button>/, '');
@@ -739,6 +775,8 @@ const M2_STOPS = [['Fangschleuse, Tesla North', 0], ['Stamping North', 7], ['Pai
 const WALK_MIN = 3; // assumed walk between the platform and the Tesla bus stop
 let m2Times = store.get('tc-m2', M2_DEFAULT), myStop = store.get('tc-mystop', 'Drive Unit');
 let ttWork = store.get('tc-tt-work', TT_WORK_DEFAULT), ttHome = store.get('tc-tt-home', TT_HOME_DEFAULT);
+let ttWorkWe = store.get('tc-tt-work-we', ''), ttHomeWe = store.get('tc-tt-home-we', '');
+const isWeekendDay = day => { const d = new Date(); d.setDate(d.getDate() + day); return d.getDay() === 0 || d.getDay() === 6; };
 let noWalk = store.get('tc-nowalk', '1') === '1'; // skip connections that need a walk at either end
 const parseTimes = txt => [...new Set((txt.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g) || []).map(x => x.replace('.', ':').padStart(5, '0')))].sort();
 // "05:15 05:25 M2 note" lines -> rows
@@ -763,8 +801,8 @@ const hasTT = () => myStop === TT_STOP;
 function conns(dir) {
   const out = [];
   if (hasTT()) {
-    const rows = parseTT(dir === 'work' ? ttWork : ttHome);
-    for (const day of [-1, 0, 1, 2]) for (const r of rows) {
+    const wd = parseTT(dir === 'work' ? ttWork : ttHome), we = parseTT(dir === 'work' ? ttWorkWe : ttHomeWe);
+    for (const day of [-1, 0, 1, 2]) for (const r of (isWeekendDay(day) && we.length ? we : wd)) {
       const dep = dayMs(day, ...r.d); let arr = dayMs(day, ...r.a); if (arr < dep) arr += 86400000;
       out.push({dep, arr, line: r.line, note: r.note});
     }
@@ -819,10 +857,12 @@ function renderShuttle() {
   const sec = $('shutSec');
   sec.hidden = !TABS[st.tab].shuttle;
   if (sec.hidden) return;
-  if (!$('ttWork').value) { $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = parseTimes(m2Times).join(' '); }
+  if (!$('ttWork').value) { $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('ttWorkWe').value = ttWorkWe; $('ttHomeWe').value = ttHomeWe; $('shutTimes').value = parseTimes(m2Times).join(' '); }
+  $('weHelp').textContent = L('Weekend (Sat–Sun). Leave empty to use the weekday times.', 'Wochenende (Sa–So). Leer lassen, um die Werktagszeiten zu nutzen.', 'വാരാന്ത്യം (ശനി–ഞായർ). ശൂന്യമായി വിട്ടാൽ സാധാരണ ദിവസത്തെ സമയങ്ങൾ ഉപയോഗിക്കും.');
   $('shutTitle').textContent = st.reversed ? `${L('Tesla shuttle buses', 'Tesla-Shuttlebusse', 'Tesla ഷട്ടിൽ ബസുകൾ')}: ${myStop} → Tesla North` : `${L('Tesla shuttle buses', 'Tesla-Shuttlebusse', 'Tesla ഷട്ടിൽ ബസുകൾ')}: Tesla North → ${myStop}`;
   $('shutSub').textContent = hasTT() ? L('Reference times from the Tesla bus app (M1, M2, M3, Remondis). They may change, so update them under “Edit times”. Saved on this phone only.', 'Referenzzeiten aus der Tesla-Bus-App (M1, M2, M3, Remondis). Sie können sich ändern – unter „Zeiten bearbeiten“ anpassen. Nur auf diesem Handy gespeichert.', 'Tesla ബസ് ആപ്പിൽ നിന്നുള്ള റഫറൻസ് സമയങ്ങൾ (M1, M2, M3, Remondis). ഇവ മാറാം, “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ പുതുക്കുക. ഈ ഫോണിൽ മാത്രം സേവ് ചെയ്യും.')
     : L('Estimated from the M2 loop timetable. Only Drive Unit has its own full timetable so far.', 'Aus dem M2-Rundkurs geschätzt. Bisher hat nur Drive Unit einen eigenen Fahrplan.', 'M2 ലൂപ്പ് ടൈംടേബിളിൽ നിന്ന് കണക്കാക്കിയത്. ഇപ്പോൾ Drive Unit-ന് മാത്രമേ പൂർണ്ണ ടൈംടേബിൾ ഉള്ളൂ.');
+  if (hasTT() && isWeekendDay(0) && !parseTT(st.reversed ? ttHomeWe : ttWorkWe).length) $('shutSub').textContent += ' ' + L('Weekend times not set — showing weekday times.', 'Keine Wochenendzeiten – Werktagszeiten werden gezeigt.', 'വാരാന്ത്യ സമയങ്ങൾ ഇല്ല — സാധാരണ ദിവസത്തെ സമയങ്ങൾ കാണിക്കുന്നു.');
   $('ttHelp').textContent = L('One bus per line: departure, arrival, line, then an optional note — e.g. “05:48 05:59 M2”.', 'Ein Bus pro Zeile: Abfahrt, Ankunft, Linie, optional eine Notiz – z. B. „05:48 05:59 M2“.', 'ഓരോ വരിയിലും ഒരു ബസ്: പുറപ്പെടൽ, എത്തൽ, ലൈൻ, വേണമെങ്കിൽ കുറിപ്പ് — ഉദാ. “05:48 05:59 M2”.');
   $('noWalk').checked = noWalk;
   $('noWalkLbl').textContent = L('No walking — only buses that stop right at my stop', 'Kein Fußweg – nur Busse, die direkt an meiner Haltestelle halten', 'നടക്കേണ്ട — എന്റെ സ്റ്റോപ്പിൽ തന്നെ നിർത്തുന്ന ബസുകൾ മാത്രം');
@@ -851,13 +891,32 @@ function renderBoard(b) {
 }
 
 /* ================= shift planner ================= */
-function shiftTime() {
-  if (!/^\d\d:\d\d$/.test(cfg.shift)) return null;
-  const [h, m] = cfg.shift.split(':').map(Number), d = new Date();
-  let ms = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
-  if (ms < Date.now() - 15 * 60000) ms += 86400000; // shift already started: plan the next one
-  return ms;
+const HM = /^\d\d:\d\d$/;
+const SHIFT_NAMES = {E: () => L('Early', 'Früh', 'രാവിലെ'), L: () => L('Late', 'Spät', 'ഉച്ചകഴിഞ്ഞ്'), N: () => L('Night', 'Nacht', 'രാത്രി')};
+// which rota letter applies on a date (E, L, N or X = week off)
+function rotaLetter(date) {
+  const r = cfg.rota, pat = (r.pat || '').toUpperCase().match(/[ELNX]/g);
+  if (!pat || !pat.length || !/^\d{4}-\d\d-\d\d$/.test(r.start || '')) return null;
+  const [y, mo, d] = r.start.split('-').map(Number), s0 = new Date(y, mo - 1, d);
+  s0.setDate(s0.getDate() - ((s0.getDay() + 6) % 7)); // back to Monday
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const week = Math.floor(Math.round((day - s0) / 86400000) / 7);
+  return pat[((week % pat.length) + pat.length) % pat.length];
 }
+// my shift on today + `off` days: {start, end, type} or null on a day off
+function shiftFor(off) {
+  const b = new Date(), date = new Date(b.getFullYear(), b.getMonth(), b.getDate() + off);
+  if (!cfg.days.includes(date.getDay())) return null;
+  let s1 = cfg.shift, s2 = cfg.shiftEnd, type = '';
+  if (cfg.rota.on) { type = rotaLetter(date); if (!type || type === 'X') return null; [s1, s2] = cfg.rota[type] || ['', '']; }
+  const at = hm => { const [h, m] = hm.split(':').map(Number); return new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, m).getTime(); };
+  const start = HM.test(s1 || '') ? at(s1) : null;
+  let end = HM.test(s2 || '') ? at(s2) : null;
+  if (start && end && end <= start) end += 86400000; // night shift ends the next morning
+  return start || end ? {start, end, type} : null;
+}
+function nextShift() { for (let off = -1; off <= 14; off++) { const x = shiftFor(off); if (x && x.start && x.start >= Date.now() - 15 * 60000) return x; } return null; }
+function shiftTime() { const x = nextShift(); st.shiftType = x ? x.type : ''; return x ? x.start : null; }
 
 const jKey = j => { const l = jMainLeg(j); return l ? `${l.line ? l.line.name : ''}|${l.plannedDeparture}` : String(jDep(j)); };
 // what one train option means for the shift: which M2 it catches, when I'm at my stop, how early or late
@@ -925,19 +984,13 @@ function optionsHtml(p) {
       : `<span class="bad">${L(`${-o.spare} min late`, `${-o.spare} Min. zu spät`, `${-o.spare} മിനിറ്റ് വൈകും`)}</span>`;
     return `<div class="opt${o.key === mine ? ' me' : ''}">
       <div><b>${esc(tag)}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(o.j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} → ${clock(jArr(o.j))}
-      <small>${o.tr ? `${esc(o.tr.line)} ${clock(o.tr.dep)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}</small></div>
+      <small>${o.tr ? `${esc(o.tr.line)} ${clock(o.tr.dep)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}${punctTxt(o.j) ? ` · ${punctTxt(o.j)}` : ''}</small></div>
       ${o.key === mine && p.pickedOn ? `<button type="button" data-unpick="1">${L('Undo', 'Zurück', 'പഴയപടി')}</button>` : o.key === mine ? '' : `<button type="button" data-pick="${esc(o.key)}">${L("I'm on this train", 'Ich bin in diesem Zug', 'ഞാൻ ഈ ട്രെയിനിലാണ്')}</button>`}
     </div>`;
   }).join('') + '</div>';
 }
 
-function shiftEndTime() {
-  if (!/^\d\d:\d\d$/.test(cfg.shiftEnd)) return null;
-  const [h, m] = cfg.shiftEnd.split(':').map(Number), d = new Date();
-  let ms = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
-  if (ms < Date.now() - 3 * 3600000) ms += 86400000; // long past: show the next one
-  return ms;
-}
+function shiftEndTime() { for (let off = -1; off <= 14; off++) { const x = shiftFor(off); if (x && x.end && x.end >= Date.now() - 3 * 3600000) return x.end; } return null; }
 async function buildHome(base, S) {
   const endMs = shiftEndTime();
   if (!endMs) return null;
@@ -968,7 +1021,9 @@ function renderPlan() {
   const box = $('plan');
   const p = st.plan;
   if (!p) { box.innerHTML = ''; return; }
-  const shiftTxt = `${L('Your', 'Deine')} ${clock(p.shiftMs)} ${L('shift', 'Schicht')} · ${esc(myStop)}${new Date(p.shiftMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : ''}`;
+  const dd = Math.round((new Date(p.shiftMs).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  const dayTxt = dd === 1 ? ` · ${L('tomorrow', 'morgen')}` : dd > 1 ? ` · ${new Date(p.shiftMs).toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB', {weekday: 'long'})}` : '';
+  const shiftTxt = `${L('Your', 'Deine')} ${st.shiftType && SHIFT_NAMES[st.shiftType] ? SHIFT_NAMES[st.shiftType]() + ' ' : ''}${clock(p.shiftMs)} ${L('shift', 'Schicht')} · ${esc(myStop)}${dayTxt}`;
   if (p.error || p.none) { box.innerHTML = `<div class="plancard"><div class="k">${shiftTxt}</div><p>${L('Could not find a train for this shift yet. Try again in a moment.', 'Noch kein Zug für diese Schicht gefunden. Gleich erneut versuchen.')}</p></div>`; return; }
   const j = p.j, tr = p.tr;
   const steps = [];
@@ -1050,6 +1105,89 @@ function checkAlerts() {
   if (b && b.leg && once(`dis|${b.leg.tripId || b.leg.plannedDeparture}|${b.why}`)) {
     notify(`${b.leg.line ? b.leg.line.name : ''} ${fmt(b.leg.plannedDeparture)} ${b.why}`, b.alt ? `${L('Backup', 'Alternative')}: ${clock(jDep(b.alt))} → ${clock(jArr(b.alt))}` : L('Open the app for other ways', 'App öffnen für andere Wege'), 'disrupt');
   }
+}
+
+/* ================= wake me before my stop ================= */
+let wake = store.json('tc-wake-trip', null); // {key, dest, arr, line}
+const lastTrainLeg = j => [...j.legs].reverse().find(l => !l.walking) || j.legs[j.legs.length - 1];
+function setWake(j) {
+  const l = lastTrainLeg(j);
+  wake = {key: jKey(j), dest: l.destination ? l.destination.name : '', arr: t(l.arrival || l.plannedArrival), line: l.line ? l.line.name : ''};
+  store.set('tc-wake-trip', JSON.stringify(wake)); renderWake(); render();
+  toast(L(`I'll wake you ${cfg.wakeMin} min before ${wake.dest}`, `Ich wecke dich ${cfg.wakeMin} Min. vor ${wake.dest}`, `${wake.dest}-ന് ${cfg.wakeMin} മിനിറ്റ് മുമ്പ് ഉണർത്താം`));
+}
+function clearWake() { wake = null; store.set('tc-wake-trip', null); renderWake(); render(); }
+// keep the arrival time live while the train is in the list
+function updateWake(lists) {
+  if (!wake) return;
+  for (const j of lists) if (j && jKey(j) === wake.key) { const l = lastTrainLeg(j); wake.arr = t(l.arrival || l.plannedArrival); store.set('tc-wake-trip', JSON.stringify(wake)); break; }
+}
+function renderWake() {
+  const box = $('wakeBar');
+  if (!wake) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="chip"><span>${L('Wake-up set', 'Wecker gestellt', 'ഉണർത്തൽ സജ്ജം')}: ${esc(wake.line)} → ${esc(wake.dest)} ${clock(wake.arr)} · ${L(`alert ${cfg.wakeMin} min before`, `Alarm ${cfg.wakeMin} Min. vorher`, `${cfg.wakeMin} മിനിറ്റ് മുമ്പ് അലേർട്ട്`)}</span><button type="button" id="wakeOff">${L('Cancel', 'Abbrechen', 'റദ്ദാക്കുക')}</button></div>`;
+}
+function speak(text) {
+  if (!cfg.voice || !('speechSynthesis' in window)) return;
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+}
+function checkWake() {
+  if (!wake || isNaN(wake.arr)) return;
+  const now = Date.now();
+  if (now > wake.arr + 15 * 60000) { clearWake(); return; }
+  if (cfg.wake && now >= wake.arr - cfg.wakeMin * 60000 && now < wake.arr + 2 * 60000 && once(`wake|${wake.key}`)) {
+    const msg = L(`Next stop ${wake.dest} — get ready to get off`, `Nächster Halt ${wake.dest} – bitte aussteigen`, `അടുത്ത സ്റ്റോപ്പ് ${wake.dest} — ഇറങ്ങാൻ തയ്യാറാകുക`);
+    notify(L('Wake up!', 'Aufwachen!', 'ഉണരൂ!'), `${msg} (${clock(wake.arr)})`, 'wake');
+    try { navigator.vibrate && navigator.vibrate([800, 300, 800, 300, 800]); } catch (e) {}
+    speak(msg);
+  }
+}
+
+/* ================= punctuality record ================= */
+const punct = store.json('tc-punct', {}); // key -> {YYYY-MM-DD: delay minutes, or 'x' if cancelled}
+const pKey = j => { const l = jMainLeg(j); return l && l.line ? `${l.line.name}|${l.origin ? l.origin.name : ''}|${fmt(l.plannedDeparture)}` : null; };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function recordPunct(lists) {
+  const now = Date.now(); let changed = false;
+  for (const j of lists) {
+    const l = j && jMainLeg(j), k = j && pKey(j);
+    if (!k || !l.plannedDeparture || !isTrain(l.line)) continue;
+    const pd = t(l.plannedDeparture);
+    if (now < pd - 15 * 60000 || now > pd + 60 * 60000) continue; // only near departure, when delays are real
+    const v = l.cancelled ? 'x' : Math.max(0, Math.round((l.departureDelay || 0) / 60));
+    const day = (punct[k] = punct[k] || {}), prev = day[today()];
+    const next = prev === 'x' || v === 'x' ? 'x' : Math.max(prev || 0, v);
+    if (prev !== next) { day[today()] = next; changed = true; }
+  }
+  if (!changed) return;
+  const cut = Date.now() - 30 * 86400000;
+  for (const k of Object.keys(punct)) { for (const d of Object.keys(punct[k])) if (new Date(d).getTime() < cut) delete punct[k][d]; if (!Object.keys(punct[k]).length) delete punct[k]; }
+  store.set('tc-punct', JSON.stringify(punct));
+}
+function punctTxt(j) {
+  const rec = punct[pKey(j)];
+  if (!rec) return '';
+  const vals = Object.entries(rec).sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, 10).map(x => x[1]);
+  if (vals.length < 3) return '';
+  const cx = vals.filter(v => v === 'x').length, lateN = vals.filter(v => v !== 'x' && v >= 3).length;
+  const avg = Math.round(vals.filter(v => v !== 'x').reduce((a, b) => a + b, 0) / Math.max(1, vals.length - cx));
+  if (!cx && !lateN) return L(`On time on all ${vals.length} recent days`, `An allen ${vals.length} letzten Tagen pünktlich`, `കഴിഞ്ഞ ${vals.length} ദിവസവും സമയത്ത്`);
+  return L(`Last ${vals.length} days: late ${lateN}×${cx ? `, cancelled ${cx}×` : ''} · avg +${avg} min`, `Letzte ${vals.length} Tage: ${lateN}× verspätet${cx ? `, ${cx}× ausgefallen` : ''} · Ø +${avg} Min.`, `കഴിഞ്ഞ ${vals.length} ദിവസം: ${lateN} തവണ വൈകി${cx ? `, ${cx} തവണ റദ്ദാക്കി` : ''} · ശരാശരി +${avg} മിനിറ്റ്`);
+}
+
+/* ================= offline: keep the last good data ================= */
+const cacheKey = () => `tc-cache-${st.tab}-${st.reversed ? 1 : 0}-${st.fromMe ? 1 : 0}`;
+function saveCache(board, alt) {
+  if (st.when) return;
+  try { localStorage.setItem(cacheKey(), JSON.stringify({ts: Date.now(), items: st.items, plan: st.plan, home: st.home, board, alt})); } catch (e) {}
+}
+function loadCache() {
+  const c = store.json(cacheKey(), null);
+  if (!c || Date.now() - c.ts > 24 * 3600000) return false;
+  st.items = c.items || []; st.plan = c.plan; st.home = c.home; st.backup = null;
+  render(); renderAlt(c.alt); renderBoard(c.board); renderShuttle(); renderPlan(); renderHome(); renderBanner(); renderWake();
+  $('status').textContent = L(`Offline — showing trains saved at ${clock(c.ts)}, not live`, `Offline – gespeicherte Züge von ${clock(c.ts)}, nicht live`, `ഓഫ്‌ലൈൻ — ${clock(c.ts)}-ന് സേവ് ചെയ്ത ട്രെയിനുകൾ, തത്സമയമല്ല`);
+  return true;
 }
 
 /* ================= share ================= */
@@ -1175,18 +1313,20 @@ async function refresh() {
       }));
       const [board, radar, plan, home, alt] = await Promise.all([loadBoard(base, S), loadRadar(base), buildPlan(base, S), buildHome(base, S), loadAlt(base, S)]);
       st.items = items; st.base = base; st.plan = plan; st.home = home;
+      const seen = [...items.map(x => x.j), ...(plan && plan.options ? plan.options.map(o => o.j) : []), ...(plan && plan.j ? [plan.j] : [])];
+      recordPunct(seen); updateWake(seen);
       await checkDisruption(base, S);
       const firstSel = !st.sel || !items.some(x => x.leg && x.leg.tripId === st.sel);
       if (firstSel) st.sel = (items.find(x => x.trip) || {}).leg?.tripId || null;
       render(); renderAlt(alt); renderBoard(board); renderShuttle(); renderPlan(); renderHome(); renderBanner();
       drawKeys(S); drawRadar(radar); drawSelected(firstSel || st.fitted !== st.sel); st.fitted = st.sel; drawMe();
-      setNames(S); checkAlerts();
+      setNames(S); checkAlerts(); renderWake(); saveCache(board, alt);
       $('status').textContent = `${L('Updated', 'Aktualisiert')} ${new Date().toLocaleTimeString('de-DE', {timeZone: 'Europe/Berlin'})} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
       err = null;
       break;
     } catch (e) { err = e; }
   }
-  if (err) $('status').textContent = `${L("Couldn't load live data", 'Live-Daten nicht ladbar')} (${err.message}). ${L('Retrying in 30 s.', 'Neuer Versuch in 30 s.')}`;
+  if (err && !loadCache()) $('status').textContent = `${L("Couldn't load live data", 'Live-Daten nicht ladbar')} (${err.message}). ${L('Retrying in 30 s.', 'Neuer Versuch in 30 s.')}`;
   st.busy = false;
 }
 
@@ -1217,12 +1357,44 @@ function fillSettings() {
   $('myStop').innerHTML = [...new Set(M2_STOPS.slice(1, -1).map(x => x[0]))].map(n => `<option>${esc(n)}</option>`).join('');
   $('myStop').value = myStop;
   $('homeNow').textContent = `${L('Now', 'Jetzt')}: ${cfg.home ? cfg.home.name : 'Berlin Ostkreuz'}`;
+  $('wakeOn').checked = cfg.wake; $('wakeMin').value = cfg.wakeMin; $('voiceOn').checked = cfg.voice;
+  const T = (id, en, de, ml) => { $(id).textContent = L(en, de, ml); };
+  T('lWake', 'Wake me before my stop', 'Vor meinem Halt wecken', 'എന്റെ സ്റ്റോപ്പിന് മുമ്പ് ഉണർത്തുക');
+  T('lWakeHelp', 'Buzz before my train reaches my station', 'Vibrieren, bevor mein Zug meinen Bahnhof erreicht', 'ട്രെയിൻ എന്റെ സ്റ്റേഷനിൽ എത്തുന്നതിന് മുമ്പ് വൈബ്രേറ്റ് ചെയ്യുക');
+  T('lWakeMin', 'Minutes before arrival', 'Minuten vor Ankunft', 'എത്തുന്നതിന് എത്ര മിനിറ്റ് മുമ്പ്');
+  T('lVoice', 'Say it out loud', 'Laut ansagen', 'ഉറക്കെ പറയുക');
+  T('lVoiceHelp', 'Also speak “Next stop …”', 'Auch „Nächster Halt …“ ansagen', '“അടുത്ത സ്റ്റോപ്പ് …” എന്നും പറയുക');
+  T('lDays', 'Work days', 'Arbeitstage', 'ജോലി ദിവസങ്ങൾ');
+  T('lRota', 'Rotating shifts', 'Wechselschicht', 'മാറിമാറി വരുന്ന ഷിഫ്റ്റുകൾ');
+  T('lRotaHelp', 'Early, late and night weeks change by themselves', 'Früh-, Spät- und Nachtwochen wechseln automatisch', 'രാവിലെ, ഉച്ചകഴിഞ്ഞ്, രാത്രി ആഴ്ചകൾ സ്വയം മാറും');
+  T('lStart', 'Start', 'Beginn', 'തുടക്കം'); T('lEnd', 'End', 'Ende', 'അവസാനം');
+  T('lE', SHIFT_NAMES.E(), SHIFT_NAMES.E(), SHIFT_NAMES.E()); T('lL', SHIFT_NAMES.L(), SHIFT_NAMES.L(), SHIFT_NAMES.L()); T('lN', SHIFT_NAMES.N(), SHIFT_NAMES.N(), SHIFT_NAMES.N());
+  T('lPat', 'Week order (E = early, L = late, N = night, X = week off)', 'Wochenfolge (E = früh, L = spät, N = Nacht, X = frei)', 'ആഴ്ചകളുടെ ക്രമം (E = രാവിലെ, L = ഉച്ചകഴിഞ്ഞ്, N = രാത്രി, X = അവധി)');
+  T('lRStart', 'The first week in that order starts on', 'Die erste Woche dieser Folge beginnt am', 'ആ ക്രമത്തിലെ ആദ്യ ആഴ്ച തുടങ്ങുന്നത്');
+  const dn = lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : lang === 'ml' ? ['ഞായർ', 'തിങ്കൾ', 'ചൊവ്വ', 'ബുധൻ', 'വ്യാഴം', 'വെള്ളി', 'ശനി'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  $('days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" data-day="${d}" aria-pressed="${cfg.days.includes(d)}">${dn[d]}</button>`).join('');
+  const r = cfg.rota;
+  $('rotaOn').checked = !!r.on; $('rotaBox').hidden = !r.on;
+  for (const k of ['E', 'L', 'N']) { $(`r${k}1`).value = (r[k] || [])[0] || ''; $(`r${k}2`).value = (r[k] || [])[1] || ''; }
+  $('rPat').value = r.pat || 'E L N';
+  if (!r.start) { const d = new Date(); r.start = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  $('rStart').value = r.start;
+  const x = nextShift();
+  $('rotaNow').textContent = x && x.start ? `${L('Next shift', 'Nächste Schicht', 'അടുത്ത ഷിഫ്റ്റ്')}: ${x.type && SHIFT_NAMES[x.type] ? SHIFT_NAMES[x.type]() + ' · ' : ''}${new Date(x.start).toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB', {weekday: 'long'})} ${clock(x.start)}${x.end ? `–${clock(x.end)}` : ''}` : '';
+}
+function saveRota() {
+  const r = cfg.rota;
+  r.on = $('rotaOn').checked;
+  for (const k of ['E', 'L', 'N']) r[k] = [$(`r${k}1`).value || '', $(`r${k}2`).value || ''];
+  r.pat = $('rPat').value || 'E L N'; r.start = $('rStart').value || r.start;
+  store.set('tc-rota', JSON.stringify(r)); $('rotaBox').hidden = !r.on; fillSettings();
 }
 function openSettings(show) {
   $('settings').hidden = !show;
   $('setBtn').setAttribute('aria-expanded', show ? 'true' : 'false');
   if (show) { fillSettings(); $('settings').scrollIntoView({behavior: 'smooth', block: 'start'}); }
 }
+$('wakeBar').addEventListener('click', e => { if (e.target.id === 'wakeOff') clearWake(); });
 $('setBtn').addEventListener('click', () => openSettings($('settings').hidden));
 $('setClose').addEventListener('click', () => { openSettings(false); refresh(); });
 $('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); setNames(stops[st.base]); });
@@ -1231,6 +1403,15 @@ $('shift').addEventListener('change', e => { cfg.shift = e.target.value || ''; s
 $('shiftEnd').addEventListener('change', e => { cfg.shiftEnd = e.target.value || ''; store.set('tc-shiftend', cfg.shiftEnd || null); });
 $('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-early', String(cfg.early)); });
 $('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });
+$('wakeOn').addEventListener('change', e => { cfg.wake = e.target.checked; store.set('tc-wakeon', cfg.wake ? '1' : '0'); });
+$('wakeMin').addEventListener('change', e => { cfg.wakeMin = Math.max(1, Math.min(15, +e.target.value || 3)); store.set('tc-wakemin', String(cfg.wakeMin)); renderWake(); });
+$('voiceOn').addEventListener('change', e => { cfg.voice = e.target.checked; store.set('tc-voice', cfg.voice ? '1' : '0'); if (cfg.voice) speak(L('Voice alerts are on', 'Sprachansage ist an', 'ശബ്ദ അലേർട്ട് ഓണാണ്')); });
+$('days').addEventListener('click', e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  const d = +b.dataset.day; cfg.days = cfg.days.includes(d) ? cfg.days.filter(x => x !== d) : [...cfg.days, d];
+  store.set('tc-days', cfg.days.join(',')); fillSettings();
+});
+for (const id of ['rotaOn', 'rE1', 'rE2', 'rL1', 'rL2', 'rN1', 'rN2', 'rPat', 'rStart']) $(id).addEventListener('change', saveRota);
 $('alerts').addEventListener('change', async e => {
   cfg.alerts = e.target.checked; store.set('tc-alerts', cfg.alerts ? '1' : '0');
   if (cfg.alerts && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
@@ -1239,6 +1420,7 @@ $('alerts').addEventListener('change', async e => {
 $('testAlert').addEventListener('click', async () => {
   if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
   notify(L('Test alert', 'Testalarm'), L('This is how your leave-now alert looks.', 'So sieht dein Losgeh-Alarm aus.'), 'test');
+  speak(L('Next stop Fangschleuse — get ready to get off', 'Nächster Halt Fangschleuse – bitte aussteigen', 'അടുത്ത സ്റ്റോപ്പ് Fangschleuse — ഇറങ്ങാൻ തയ്യാറാകുക'));
 });
 $('homeFind').addEventListener('click', async () => {
   const q = $('homeQ').value.trim();
@@ -1293,6 +1475,9 @@ $('list').addEventListener('click', e => {
     if (it && it.leg) { st.sel = it.leg.tripId; render(); drawSelected(true); st.fitted = st.sel; $('mapBox').scrollIntoView({behavior: 'smooth', block: 'start'}); }
     return;
   }
+  const wk = e.target.closest('[data-wake]');
+  if (wk) { const it = st.items[+wk.dataset.wake]; if (it) setWake(it.j); return; }
+  if (e.target.closest('[data-wakeoff]')) { clearWake(); return; }
   const sh = e.target.closest('[data-share]');
   if (sh) { const it = st.items[+sh.dataset.share]; if (it) shareTrip(it.j); return; }
   const s = e.target.closest('[data-stops]');
@@ -1302,15 +1487,17 @@ $('plan').addEventListener('click', e => {
   if (e.target.id === 'planShare' && st.plan && st.plan.j) shareTrip(st.plan.j);
   if (e.target.id === 'planEdit') { openSettings(true); $('shift').focus(); }
   const pk = e.target.closest('[data-pick]');
-  if (pk && st.plan) { store.set('tc-pick', JSON.stringify({shift: st.plan.shiftMs, key: pk.dataset.pick})); toast(L('Plan and alerts now follow this train', 'Plan und Alarm folgen jetzt diesem Zug', 'പ്ലാനും അലേർട്ടും ഇനി ഈ ട്രെയിൻ അനുസരിച്ച്')); refresh(); }
+  if (pk && st.plan) { const oj = (st.plan.options || []).find(o => o.key === pk.dataset.pick); if (oj && cfg.wake) setWake(oj.j); store.set('tc-pick', JSON.stringify({shift: st.plan.shiftMs, key: pk.dataset.pick})); toast(L('Plan and alerts now follow this train', 'Plan und Alarm folgen jetzt diesem Zug', 'പ്ലാനും അലേർട്ടും ഇനി ഈ ട്രെയിൻ അനുസരിച്ച്')); refresh(); }
   if (e.target.closest('[data-unpick]')) { store.set('tc-pick', null); refresh(); }
 });
 $('noWalk').addEventListener('change', e => { noWalk = e.target.checked; store.set('tc-nowalk', noWalk ? '1' : '0'); render(); renderShuttle(); refresh(); });
 $('shutSave').addEventListener('click', () => {
   const w = parseTT($('ttWork').value), h = parseTT($('ttHome').value), loop = parseTimes($('shutTimes').value);
+  const ww = parseTT($('ttWorkWe').value), hw = parseTT($('ttHomeWe').value);
   if (!w.length && !h.length && !loop.length) { $('shutMsg').textContent = L('No times found. Use “HH:MM HH:MM LINE”, for example 05:48 05:59 M2.', 'Keine Zeiten gefunden. Format „HH:MM HH:MM LINIE“, z. B. 05:48 05:59 M2.', 'സമയങ്ങൾ കണ്ടെത്തിയില്ല. “HH:MM HH:MM LINE” രൂപത്തിൽ നൽകുക, ഉദാ. 05:48 05:59 M2.'); return; }
   const sortTT = rows => rows.sort((a, b) => a.d[0] * 60 + a.d[1] - b.d[0] * 60 - b.d[1]);
-  ttWork = fmtTT(sortTT(w)); ttHome = fmtTT(sortTT(h)); m2Times = loop.join(' ');
+  ttWork = fmtTT(sortTT(w)); ttHome = fmtTT(sortTT(h)); m2Times = loop.join(' '); ttWorkWe = fmtTT(sortTT(ww)); ttHomeWe = fmtTT(sortTT(hw));
+  $('ttWorkWe').value = ttWorkWe; $('ttHomeWe').value = ttHomeWe; store.set('tc-tt-work-we', ttWorkWe || null); store.set('tc-tt-home-we', ttHomeWe || null);
   $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = m2Times;
   store.set('tc-tt-work', ttWork); store.set('tc-tt-home', ttHome); store.set('tc-m2', m2Times);
   $('shutMsg').textContent = L(`Saved ${w.length + h.length} buses.`, `${w.length + h.length} Busse gespeichert.`, `${w.length + h.length} ബസുകൾ സേവ് ചെയ്തു.`); render(); renderShuttle(); refresh();
@@ -1319,6 +1506,7 @@ $('shutReset').addEventListener('click', () => {
   ttWork = TT_WORK_DEFAULT; ttHome = TT_HOME_DEFAULT; m2Times = M2_DEFAULT;
   $('ttWork').value = ttWork; $('ttHome').value = ttHome; $('shutTimes').value = parseTimes(m2Times).join(' ');
   store.set('tc-tt-work', null); store.set('tc-tt-home', null); store.set('tc-m2', null);
+  ttWorkWe = ''; ttHomeWe = ''; $('ttWorkWe').value = ''; $('ttHomeWe').value = ''; store.set('tc-tt-work-we', null); store.set('tc-tt-home-we', null);
   $('shutMsg').textContent = L('Back to the reference times.', 'Zurück zu den Referenzzeiten.'); render(); renderShuttle(); refresh();
 });
 
@@ -1376,6 +1564,11 @@ $('install').addEventListener('click', async () => {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ================= start ================= */
+if (params.get('go') === 'work' || params.get('go') === 'home') {
+  st.reversed = params.get('go') === 'home'; st.tab = 're'; store.set('tc-rev', st.reversed ? '1' : '0'); store.set('tc-tab', 're');
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+}
+renderWake();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === st.tab ? 'true' : 'false');
 initMap();
@@ -1384,7 +1577,7 @@ setNames();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 // countdowns and alerts between data refreshes (alerts also run in the background while the app is open)
-setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); } checkAlerts(); }, 20000);
+setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); renderWake(); } checkAlerts(); checkWake(); }, 20000);
 // move the train marker smoothly between refreshes
 setInterval(() => { if (!document.hidden && trainM) { const it = st.items.find(x => x.leg && x.leg.tripId === st.sel); const ll = it && trainLatLng(it.trip); if (ll) trainM.setLatLng(ll); } }, 5000);
 }

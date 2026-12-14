@@ -7,6 +7,7 @@
 <meta name="description" content="Live RE1, S3, bus and shuttle connections between Berlin and the Tesla Gigafactory in Grünheide: shift planner, leave-now alerts, disruption warnings and a live train map.">
 <meta name="theme-color" content="#e6261f">
 <link rel="manifest" href="manifest.webmanifest">
+<script>window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;});</script>
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,7 +38,9 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
 .hbtns button{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:#fff;color:var(--red);font-weight:800;cursor:pointer}
 .hbtns button.ghost{background:transparent;color:#fff;border:2px solid #fff}
 .hbtns button[aria-pressed=true]{background:#111418;color:#fff}
-#iosHint{display:none;margin-top:10px;font-size:15px;background:rgba(0,0,0,.18);padding:8px 12px;border-radius:8px}
+#iosHint{display:none;margin-top:10px;font-size:15px;background:rgba(0,0,0,.22);padding:10px 12px;border-radius:10px}
+#iosHint ol{margin:6px 0 0;padding-left:20px}
+#iosHint b{font-weight:800}
 #meInfo{margin-top:8px;font-size:14px;opacity:.95}
 </style>
 <header><div class="wrap">
@@ -47,10 +50,10 @@ h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
     <button id="swap" type="button" data-t="swap">⇄ Swap</button>
     <button id="meBtn" class="ghost" type="button" aria-pressed="false" data-t="useMe">Use my location</button>
     <button id="setBtn" class="ghost" type="button" aria-expanded="false" data-t="settings">Settings</button>
-    <button id="install" class="ghost" type="button" hidden data-t="install">Install app</button>
+    <button id="install" type="button" data-t="install">Install app</button>
   </div>
   <div id="meInfo"></div>
-  <div id="iosHint" data-t="iosHint">On iPhone: tap the Share button in Safari, then “Add to Home Screen”.</div>
+  <div id="iosHint" role="status"></div>
 </div></header>
 
 <style>
@@ -1101,15 +1104,33 @@ $('meBtn').addEventListener('click', () => {
 });
 
 /* ================= install as app ================= */
-let deferred = null;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; if (!standalone) $('install').hidden = false; });
-window.addEventListener('appinstalled', () => { $('install').hidden = true; deferred = null; });
-if (isIOS && !standalone) $('install').hidden = false;
+const ua = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isSamsung = /SamsungBrowser/i.test(ua), isFirefox = /Firefox|FxiOS/i.test(ua), isAndroid = /Android/i.test(ua);
+// steps for browsers that don't offer one-tap install
+function installSteps() {
+  if (isIOS) return [L('Open this page in <b>Safari</b>', 'Diese Seite in <b>Safari</b> öffnen', 'ഈ പേജ് <b>Safari</b>-യിൽ തുറക്കുക'), L('Tap the <b>Share</b> button (square with arrow)', 'Auf <b>Teilen</b> tippen (Quadrat mit Pfeil)', '<b>Share</b> ബട്ടൺ അമർത്തുക (അമ്പടയാളമുള്ള ചതുരം)'), L('Choose <b>Add to Home Screen</b>, then <b>Add</b>', '<b>Zum Home-Bildschirm</b> wählen, dann <b>Hinzufügen</b>', '<b>Add to Home Screen</b> തിരഞ്ഞെടുത്ത് <b>Add</b> അമർത്തുക')];
+  if (isSamsung) return [L('Tap the <b>menu</b> (three lines) at the bottom', 'Unten auf das <b>Menü</b> (drei Striche) tippen', 'താഴെയുള്ള <b>മെനു</b> (മൂന്ന് വരകൾ) അമർത്തുക'), L('Choose <b>Add page to</b> → <b>Home screen</b>', '<b>Seite hinzufügen zu</b> → <b>Startbildschirm</b>', '<b>Add page to</b> → <b>Home screen</b> തിരഞ്ഞെടുക്കുക')];
+  if (isFirefox) return [L('Tap the <b>⋮ menu</b>', 'Auf das <b>⋮ Menü</b> tippen', '<b>⋮ മെനു</b> അമർത്തുക'), L('Choose <b>Install</b> or <b>Add to Home screen</b>', '<b>Installieren</b> oder <b>Zum Startbildschirm</b> wählen', '<b>Install</b> അല്ലെങ്കിൽ <b>Add to Home screen</b> തിരഞ്ഞെടുക്കുക')];
+  if (isAndroid) return [L('Tap the <b>⋮ menu</b> at the top right of Chrome', 'Oben rechts in Chrome auf <b>⋮</b> tippen', 'Chrome-ന്റെ മുകളിൽ വലതുവശത്തെ <b>⋮ മെനു</b> അമർത്തുക'), L('Choose <b>Install app</b> or <b>Add to Home screen</b>', '<b>App installieren</b> oder <b>Zum Startbildschirm hinzufügen</b> wählen', '<b>Install app</b> അല്ലെങ്കിൽ <b>Add to Home screen</b> തിരഞ്ഞെടുക്കുക'), L('Tap <b>Install</b> to confirm', 'Mit <b>Installieren</b> bestätigen', 'സ്ഥിരീകരിക്കാൻ <b>Install</b> അമർത്തുക')];
+  return [L('In Chrome or Edge, click the <b>install icon</b> at the right end of the address bar', 'In Chrome oder Edge rechts in der Adressleiste auf das <b>Installieren-Symbol</b> klicken', 'Chrome/Edge-ൽ അഡ്രസ് ബാറിന്റെ വലതുവശത്തെ <b>install ഐക്കൺ</b> അമർത്തുക'), L('Or open the <b>⋮ menu</b> → <b>Install Tesla commute</b>', 'Oder <b>⋮ Menü</b> → <b>Tesla commute installieren</b>', 'അല്ലെങ്കിൽ <b>⋮ മെനു</b> → <b>Install Tesla commute</b>')];
+}
+function showSteps() {
+  const h = $('iosHint');
+  if (h.style.display === 'block') { h.style.display = 'none'; return; }
+  h.innerHTML = `<b>${L('Install in a few taps', 'In wenigen Schritten installieren', 'കുറച്ച് ടാപ്പുകളിൽ ഇൻസ്റ്റാൾ ചെയ്യാം')}</b><ol>${installSteps().map(x => `<li>${x}</li>`).join('')}</ol>`;
+  h.style.display = 'block';
+}
+if (standalone) $('install').hidden = true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__bip = e; });
+window.addEventListener('appinstalled', () => { $('install').hidden = true; $('iosHint').style.display = 'none'; window.__bip = null; toast(L('Installed — open it from your home screen', 'Installiert – vom Startbildschirm öffnen', 'ഇൻസ്റ്റാൾ ചെയ്തു — ഹോം സ്ക്രീനിൽ നിന്ന് തുറക്കുക')); });
 $('install').addEventListener('click', async () => {
-  if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) {} deferred = null; $('install').hidden = true; }
-  else { const h = $('iosHint'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; }
+  const ev = window.__bip;
+  if (ev) {
+    try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') $('install').hidden = true; } catch (e) { showSteps(); }
+    window.__bip = null;
+  } else showSteps();
 });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 

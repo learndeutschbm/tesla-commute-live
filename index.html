@@ -130,9 +130,9 @@ body.m-shift #trainsSec{display:none}
 <div class="sbar"><span class="status" id="status">Loading live data…</span><button id="refresh" class="ibtn" type="button" data-t="refresh">Refresh</button></div>
 <div id="banner"></div>
 <div id="wakeBar"></div>
+<div id="homeplan"></div>
 <div id="plan"></div>
 <div id="wx"></div>
-<div id="homeplan"></div>
 
 <style>
 .card{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;box-shadow:var(--shadow)}
@@ -626,7 +626,8 @@ const jCancelled = j => j.legs.some(l => !l.walking && l.cancelled);
 const jDelayMin = j => { const l = jMainLeg(j); return l && l.departureDelay != null ? Math.round(l.departureDelay / 60) : 0; };
 
 const minsTo = ms => Math.round((ms - Date.now()) / 60000);
-const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); return m <= 0 ? L('now', 'jetzt') : m < 60 ? L(`in ${m} min`, `in ${m} Min.`, `${m} മിനിറ്റിനുള്ളിൽ`) : L(`in ${Math.floor(m / 60)} h ${m % 60} min`, `in ${Math.floor(m / 60)} Std. ${m % 60} Min.`, `${Math.floor(m / 60)} മണിക്കൂർ ${m % 60} മിനിറ്റിനുള്ളിൽ`); };
+const dayDate = ms => new Date(ms).toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+const inTxt = ms => { if (isNaN(ms)) return ''; const m = minsTo(ms); if (m >= 24 * 60) return dayDate(ms); return m <= 0 ? L('now', 'jetzt') : m < 60 ? L(`in ${m} min`, `in ${m} Min.`, `${m} മിനിറ്റിനുള്ളിൽ`) : L(`in ${Math.floor(m / 60)} h ${m % 60} min`, `in ${Math.floor(m / 60)} Std. ${m % 60} Min.`, `${Math.floor(m / 60)} മണിക്കൂർ ${m % 60} മിനിറ്റിനുള്ളിൽ`); };
 const dur = (a, b) => { const m = Math.round((b - a) / 60000); return isNaN(m) ? '' : m < 60 ? L(`${Math.max(0, m)} min`, `${Math.max(0, m)} Min.`, `${Math.max(0, m)} മിനിറ്റ്`) : L(`${Math.floor(m / 60)} h ${m % 60} min`, `${Math.floor(m / 60)} Std. ${m % 60} Min.`, `${Math.floor(m / 60)} മണിക്കൂർ ${m % 60} മിനിറ്റ്`); };
 const late = sec => sec != null && Math.round(sec / 60) > 0 ? ` <span class="d">+${Math.round(sec / 60)}</span>` : '';
 const plural = (n, en1, enN, de1, deN) => `${n} ${n === 1 ? L(en1, de1) : L(enN, deN)}`;
@@ -883,7 +884,7 @@ const dayMs = (day, h, m) => { const b = new Date(); return new Date(b.getFullYe
 
 function m2Trips() {
   const out = [];
-  for (const day of [-1, 0, 1, 2]) for (const hm of parseTimes(m2Times)) {
+  for (let day = -1; day <= 8; day++) for (const hm of parseTimes(m2Times)) {
     const [h, m] = hm.split(':').map(Number), t0 = dayMs(day, h, m);
     out.push({hm, t0, stops: M2_STOPS.map(([name, off]) => ({name, t: t0 + off * 60000}))});
   }
@@ -894,11 +895,17 @@ const myLast = tr => [...tr.stops].reverse().find((x, i) => i > 0 && x.name === 
 const hasTT = () => myStop === TT_STOP;
 
 // connections between Tesla North and my stop: {dep, arr, line, note}
+const connCache = {};
 function conns(dir) {
+  const ck = `${dir}|${Math.floor(Date.now() / 60000)}|${noWalk}|${myStop}|${ttWork.length}|${ttHome.length}|${ttWorkWe.length}|${ttHomeWe.length}|${m2Times}`;
+  if (connCache[dir] && connCache[dir].k === ck) return connCache[dir].v;
+  const v = connsRaw(dir); connCache[dir] = {k: ck, v}; return v;
+}
+function connsRaw(dir) {
   const out = [];
   if (hasTT()) {
     const wd = parseTT(dir === 'work' ? ttWork : ttHome), we = parseTT(dir === 'work' ? ttWorkWe : ttHomeWe);
-    for (const day of [-1, 0, 1, 2]) for (const r of (isWeekendDay(day) && we.length ? we : wd)) {
+    for (let day = -1; day <= 8; day++) for (const r of (isWeekendDay(day) && we.length ? we : wd)) {
       const dep = dayMs(day, ...r.d); let arr = dayMs(day, ...r.a); if (arr < dep) arr += 86400000;
       out.push({dep, arr, line: r.line, note: r.note});
     }
@@ -914,7 +921,7 @@ function busAfter(ms) {
   return c.sort((a, b) => a.arr - b.arr || a.dep - b.dep)[0] || null;
 }
 // latest bus that still gets me to my stop by `target`
-const busBy = target => conns('work').filter(x => x.arr <= target && x.dep > Date.now() - 60 * 60000).sort((a, b) => a.dep - b.dep).pop() || null;
+const busBy = target => conns('work').filter(x => x.arr <= target && x.arr > target - 3 * 3600000 && x.dep > Date.now() - 60 * 60000).sort((a, b) => a.dep - b.dep).pop() || null;
 // first bus home from my stop after `ms`, by earliest arrival at Tesla North
 function busHomeAfter(ms) {
   const c = conns('home').filter(x => x.dep >= ms && x.dep <= ms + 120 * 60000);
@@ -995,9 +1002,12 @@ function shiftFor(off) {
   const at = hm => { const [h, m] = hm.split(':').map(Number); return new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, m).getTime(); };
   const start = HM.test(s1 || '') ? at(s1) : null;
   let end = HM.test(s2 || '') ? at(s2) : null;
+  if (start && !end) end = start + 8 * 3600000; // no end set: assume an 8-hour shift
   if (start && end && end <= start) end += 86400000; // night shift ends the next morning
   return start || end ? {start, end, type} : null;
 }
+// the shift I'm in right now (or finished in the last 30 min)
+function currentShift() { for (let off = -1; off <= 0; off++) { const x = shiftFor(off); if (x && x.start && x.end && x.start <= Date.now() && Date.now() <= x.end + 30 * 60000) return x; } return null; }
 function nextShift() { for (let off = -1; off <= 14; off++) { const x = shiftFor(off); if (x && x.start && x.start >= Date.now() - 15 * 60000) return x; } return null; }
 function shiftTime() { const x = nextShift(); st.shiftType = x ? x.type : ''; return x ? x.start : null; }
 
@@ -1073,13 +1083,13 @@ function optionsHtml(p) {
   }).join('') + '</div>';
 }
 
-function shiftEndTime() { for (let off = -1; off <= 14; off++) { const x = shiftFor(off); if (x && x.end && x.end >= Date.now() - 3 * 3600000) return x.end; } return null; }
+function shiftEndTime() { const c = currentShift(); if (c) return c.end; for (let off = -1; off <= 14; off++) { const x = shiftFor(off); if (x && x.end && x.end >= Date.now() - 3 * 3600000) return x.end; } return null; }
 async function buildHome(base, S) {
   const endMs = shiftEndTime();
   if (!endMs) return null;
   // first M2 that passes my stop after the shift ends, then back to Tesla North by the station
   const tr = busHomeAfter(endMs + 2 * 60000);
-  const ready = tr ? tr.arr + WALK_MIN * 60000 : endMs + 20 * 60000;
+  const ready = Math.max(Date.now(), tr ? tr.arr + WALK_MIN * 60000 : endMs + 20 * 60000);
   const e = ends(S, 're', true);
   let js = [];
   try { js = (await getJSON(journeysURL(base, e, `&departure=${enc(new Date(ready).toISOString())}`).replace('results=6', 'results=4'))).journeys || []; } catch (err) { return {endMs, tr, ready, error: true}; }
@@ -1088,14 +1098,16 @@ async function buildHome(base, S) {
 }
 function renderHome() {
   const box = $('homeplan'), h = st.home;
-  if (!h || (Date.now() < h.endMs - 4 * 3600000 && !(st.mode === 'shift' && st.reversed))) { box.innerHTML = ''; return; }
+  const running = currentShift();
+  if (!h || Date.now() > h.endMs + 90 * 60000 || (Date.now() < h.endMs - 4 * 3600000 && !(st.mode === 'shift' && (st.reversed || running)))) { box.innerHTML = ''; return; }
   const day = new Date(h.endMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : '';
   const m2 = h.tr ? `<li>${busTag(h.tr.line)}<span><b>${clock(h.tr.dep)}</b> ${esc(myStop)}<small>→ ${clock(h.tr.arr)} Tesla North${noteTxt(h.tr)}</small></span></li>`
     : `<li>${M2TAG}<span>${L('No shuttle saved for after your shift — add the times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
   const opts = h.error ? `<p>${L('Could not load trains home. Trying again soon.', 'Züge nach Hause nicht ladbar. Neuer Versuch gleich.', 'വീട്ടിലേക്കുള്ള ട്രെയിനുകൾ ലോഡ് ചെയ്യാനായില്ല. ഉടൻ വീണ്ടും ശ്രമിക്കും.')}</p>`
     : (h.opts || []).map((j, k) => { const leg = jMainLeg(j); const walk = st.fromMe ? 0 : cfg.homeWalk; return `<div class="opt${k === 0 ? ' me' : ''}"><div><b>${k === 0 ? L('Next train home', 'Nächster Zug nach Hause', 'വീട്ടിലേക്കുള്ള അടുത്ത ട്രെയിൻ') : L('Or later', 'Oder später', 'അല്ലെങ്കിൽ പിന്നീട്')}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} ${esc(j.legs[0].origin && j.legs[0].origin.name)}
       <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small></div></div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
-  box.innerHTML = `<div class="plancard"><div class="k">${L('After your shift', 'Nach der Schicht', 'ഷിഫ്റ്റിന് ശേഷം')} · ${L('ends', 'Ende', 'തീരുന്നത്')} ${clock(h.endMs)}${day}</div>
+  const endsIn = h.endMs > Date.now() ? ` · ${inTxt(h.endMs)}` : '';
+  box.innerHTML = `<div class="plancard"><div class="k">${L('After your shift', 'Nach der Schicht', 'ഷിഫ്റ്റിന് ശേഷം')} · ${L('ends', 'Ende', 'തീരുന്നത്')} ${clock(h.endMs)}${day}${endsIn}</div>
     <div class="big" style="font-size:30px">${L('Home by', 'Zu Hause um', 'വീട്ടിൽ എത്തുന്നത്')} ${h.opts && h.opts[0] ? clock(jArr(h.opts[0]) + (st.fromMe ? 0 : cfg.homeWalk) * 60000) : '–'}</div>
     <ol>${m2}</ol><div class="opts">${opts}</div></div>`;
 }
@@ -1107,6 +1119,7 @@ function paceFor(j) {
   if (!train || jCancelled(j)) return null;
   const walk = (first.walking ? Math.max(1, Math.round((t(first.arrival) - t(first.departure)) / 60000)) : 0) + extraWalk();
   const tDep = t(train.departure || train.plannedDeparture), left = (tDep - Date.now()) / 60000;
+  if (left > walk + 90) return null; // far away: no walk signal yet
   const slow = st.wx && st.wx.icy ? 1.2 : 1; // ice or snow: you walk slower
   const need = walk * slow;
   if (left <= 0) return {k: 'gone', t: L('Train has left', 'Zug ist weg', 'ട്രെയിൻ പോയി'), s: ''};
@@ -1125,9 +1138,15 @@ const paceHtml = j => { const x = paceFor(j); return x ? `<div class="pace ${x.k
 function renderPlan() {
   const box = $('plan');
   const p = st.plan;
+  const cur = currentShift();
+  if (st.mode === 'shift' && cur && !st.reversed) {
+    box.innerHTML = p && p.leaveBy ? `<div class="chip"><span>${L('Next shift', 'Nächste Schicht', 'അടുത്ത ഷിഫ്റ്റ്')}: ${dayDate(p.shiftMs)} ${clock(p.shiftMs)} · ${L('leave by', 'los um', 'പുറപ്പെടേണ്ടത്')} ${clock(p.leaveBy)}</span></div>` : '';
+    return;
+  }
   if (!p) { box.innerHTML = st.mode === 'shift' && !st.reversed ? `<div class="setup"><b>${L('Set your shift to plan by it', 'Schicht eintragen, um danach zu planen', 'ഷിഫ്റ്റ് അനുസരിച്ച് പ്ലാൻ ചെയ്യാൻ സമയം നൽകുക')}</b><div class="sub">${L('Enter when your shift starts and ends — or switch to Now for the next trains.', 'Trag Beginn und Ende ein – oder wechsle zu Jetzt für die nächsten Züge.', 'ഷിഫ്റ്റ് തുടങ്ങുന്നതും തീരുന്നതുമായ സമയം നൽകുക — അല്ലെങ്കിൽ അടുത്ത ട്രെയിനുകൾക്ക് “ഇപ്പോൾ” തിരഞ്ഞെടുക്കുക.')}</div><button type="button" id="planEdit">${L('Set shift', 'Schicht eintragen', 'ഷിഫ്റ്റ് സജ്ജമാക്കുക')}</button></div>` : ''; return; }
   const dd = Math.round((new Date(p.shiftMs).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-  const dayTxt = dd === 1 ? ` · ${L('tomorrow', 'morgen')}` : dd > 1 ? ` · ${new Date(p.shiftMs).toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB', {weekday: 'long'})}` : '';
+  const dayTxt = dd === 1 ? ` · ${L('tomorrow', 'morgen')}` : dd > 1 ? ` · ${dayDate(p.shiftMs)}` : '';
+  const far = p.leaveBy && p.leaveBy - Date.now() > 12 * 3600000;
   const shiftTxt = `${L('Your', 'Deine')} ${st.shiftType && SHIFT_NAMES[st.shiftType] ? SHIFT_NAMES[st.shiftType]() + ' ' : ''}${clock(p.shiftMs)} ${L('shift', 'Schicht')} · ${esc(myStop)}${dayTxt}`;
   if (p.error || p.none) { box.innerHTML = `<div class="plancard"><div class="k">${shiftTxt}</div><p>${L('Could not find a train for this shift yet. Try again in a moment.', 'Noch kein Zug für diese Schicht gefunden. Gleich erneut versuchen.')}</p></div>`; return; }
   const j = p.j, tr = p.tr;
@@ -1144,9 +1163,9 @@ function renderPlan() {
   box.innerHTML = `<div class="plancard">
     <div class="k">${shiftTxt}</div>
     ${p.pickedOn && jDep(j) <= Date.now() ? '' : paceHtml(j)}
-    <div class="big">${p.pickedOn && jDep(j) <= Date.now() ? `${L('On the train', 'Im Zug', 'ട്രെയിനിൽ')} · ${clock(jArr(j))}<span>${L('arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(jArr(j))}</span>` : `${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span>`}</div>
+    <div class="big">${p.pickedOn && jDep(j) <= Date.now() ? `${L('On the train', 'Im Zug', 'ട്രെയിനിൽ')} · ${clock(jArr(j))}<span>${L('arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(jArr(j))}</span>` : `${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${far ? dayDate(p.leaveBy) : inTxt(p.leaveBy)}</span>`}</div>
     ${status}
-    ${(() => { const l = jMainLeg(j); const pt = p.trip && l ? posText(p.trip, l) : ''; return pt ? `<div class="pos ppos">${pt}</div>` : (l && l.tripId ? `<div class="pos ppos">${L('Looking for the live position…', 'Live-Position wird gesucht…', 'തത്സമയ സ്ഥാനം തിരയുന്നു…')}</div>` : ''); })()}
+    ${(() => { const l = jMainLeg(j); const near = jDep(j) - Date.now() < 2 * 3600000; const pt = near && p.trip && l ? posText(p.trip, l) : ''; if (!near) return ''; return pt ? `<div class="pos ppos">${pt}</div>` : (l && l.tripId ? `<div class="pos ppos">${L('Looking for the live position…', 'Live-Position wird gesucht…', 'തത്സമയ സ്ഥാനം തിരയുന്നു…')}</div>` : ''); })()}
     <ol>${steps.join('')}</ol>
     ${optionsHtml(p)}
     <div class="btns"><button type="button" id="planWhere" class="on">${L('Where is it now?', 'Wo ist er jetzt?', 'ഇപ്പോൾ എവിടെ?')}</button><button type="button" id="planShare">${L('Share my trip', 'Fahrt teilen')}</button><button type="button" id="planEdit">${L('Change shift', 'Schicht ändern')}</button></div>
@@ -1477,7 +1496,7 @@ async function refresh() {
       st.plan = planR.status === 'fulfilled' ? planR.value : st.plan;
       if (st.plan && st.plan.j) {
         const pk = jKey(st.plan.j), inList = st.items.find(x => jKey(x.j) === pk), pl = jMainLeg(st.plan.j);
-        st.plan.trip = inList && inList.trip ? inList.trip : (pl && pl.tripId ? await loadTrip(base, pl.tripId) : null);
+        st.plan.trip = inList && inList.trip ? inList.trip : (pl && pl.tripId && jDep(st.plan.j) - Date.now() < 3 * 3600000 ? await loadTrip(base, pl.tripId) : null);
         // the train I'm on, else my planned train (from 90 min before it leaves), else the first in the list
         const soon = jDep(st.plan.j) - Date.now() < 90 * 60000 && jArr(st.plan.j) > Date.now();
         if (st.mode === 'shift' && !st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon) st.sel = pk;

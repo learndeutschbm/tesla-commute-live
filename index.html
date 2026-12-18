@@ -90,6 +90,9 @@ main{padding-top:14px;padding-bottom:28px}
 .plancard li{display:grid;grid-template-columns:minmax(64px,max-content) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.12)}
 .plancard li small{display:block;opacity:.75;font-size:14px}
 .plancard .ok{color:#6ee7a8;font-weight:700}.plancard .bad{color:#ff9aa2;font-weight:700}
+.ppos{background:rgba(255,255,255,.07);border-left-color:#7aa7ff;color:var(--heroInk);margin-top:12px}
+.ppos small{color:rgba(255,255,255,.72)}
+.plancard .btns button.on{background:#7aa7ff;border-color:#7aa7ff;color:#0b1220}
 .plancard .btns button,.opt button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}
 .opts{margin-top:14px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
 .opt{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 10px;border-radius:12px;margin-top:6px;background:rgba(255,255,255,.06)}
@@ -1083,9 +1086,10 @@ function renderPlan() {
     <div class="k">${shiftTxt}</div>
     <div class="big">${p.pickedOn && jDep(j) <= Date.now() ? `${L('On the train', 'Im Zug', 'ട്രെയിനിൽ')} · ${clock(jArr(j))}<span>${L('arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(jArr(j))}</span>` : `${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span>`}</div>
     ${status}
+    ${(() => { const l = jMainLeg(j); const pt = p.trip && l ? posText(p.trip, l) : ''; return pt ? `<div class="pos ppos">${pt}</div>` : (l && l.tripId ? `<div class="pos ppos">${L('Looking for the live position…', 'Live-Position wird gesucht…', 'തത്സമയ സ്ഥാനം തിരയുന്നു…')}</div>` : ''); })()}
     <ol>${steps.join('')}</ol>
     ${optionsHtml(p)}
-    <div class="btns"><button type="button" id="planShare">${L('Share my trip', 'Fahrt teilen')}</button><button type="button" id="planEdit">${L('Change shift', 'Schicht ändern')}</button></div>
+    <div class="btns"><button type="button" id="planWhere" class="on">${L('Where is it now?', 'Wo ist er jetzt?', 'ഇപ്പോൾ എവിടെ?')}</button><button type="button" id="planShare">${L('Share my trip', 'Fahrt teilen')}</button><button type="button" id="planEdit">${L('Change shift', 'Schicht ändern')}</button></div>
   </div>`;
 }
 
@@ -1298,12 +1302,19 @@ function drawKeys(S) {
   }
 }
 
+function selItem() {
+  const it = st.items.find(x => jKey(x.j) === st.sel);
+  if (it) return it;
+  const p = st.plan;
+  if (p && p.j && jKey(p.j) === st.sel) return {j: p.j, leg: jMainLeg(p.j), trip: p.trip || null};
+  return null;
+}
 function drawSelected(fit) {
   if (!map) return;
   L_route.clearLayers();
   if (trainM) { trainM.remove(); trainM = null; }
-  const item = st.items.find(x => jKey(x.j) === st.sel);
-  if (!item || !item.trip || !item.trip.stopovers) return;
+  const item = selItem();
+  if (!item || !item.trip || !item.trip.stopovers) { showTrainInfo(null); return; }
   const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
   const col = productColor(item.leg.line);
@@ -1353,7 +1364,7 @@ function showTrainInfo(item) {
 }
 // jump to the train itself
 function goToTrain() {
-  const it = st.items.find(x => jKey(x.j) === st.sel);
+  const it = selItem();
   const ll = it && trainLatLng(it.trip);
   if (!map || !ll) { drawSelected(true); return; }
   st.userMoved = false; st.follow = true;
@@ -1387,13 +1398,20 @@ async function refresh() {
       const tripJobs = st.items.filter((x, i) => i < 3 || jKey(x.j) === st.sel).map(async x => { if (x.leg && x.leg.tripId) { const tr = await loadTrip(base, x.leg.tripId); if (tr) x.trip = tr; } });
       const [, planR, homeR, altR] = await Promise.allSettled([Promise.all(tripJobs), buildPlan(base, S), buildHome(base, S), $('altBox').open ? loadAlt(base, S) : Promise.resolve(null)]);
       st.plan = planR.status === 'fulfilled' ? planR.value : st.plan;
+      if (st.plan && st.plan.j) {
+        const pk = jKey(st.plan.j), inList = st.items.find(x => jKey(x.j) === pk), pl = jMainLeg(st.plan.j);
+        st.plan.trip = inList && inList.trip ? inList.trip : (pl && pl.tripId ? await loadTrip(base, pl.tripId) : null);
+        // the train I'm on, else my planned train (from 90 min before it leaves), else the first in the list
+        const soon = jDep(st.plan.j) - Date.now() < 90 * 60000 && jArr(st.plan.j) > Date.now();
+        if (!st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon) st.sel = pk;
+      }
       st.home = homeR.status === 'fulfilled' ? homeR.value : st.home;
       const alt = altR.status === 'fulfilled' ? altR.value : null;
       const seen = [...st.items.map(x => x.j), ...(st.plan && st.plan.options ? st.plan.options.map(o => o.j) : []), ...(st.plan && st.plan.j ? [st.plan.j] : [])];
       recordPunct(seen); updateWake(seen);
       await checkDisruption(base, S).catch(() => {});
       render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); renderWake(); if (alt) renderAlt(alt);
-      drawKeys(S); drawSelected(!st.userMoved && st.fitted !== st.sel); st.fitted = st.sel; drawMe();
+      drawKeys(S); drawSelected(!st.userMoved && st.fitted !== st.sel); st.fitted = st.sel; drawMe(); render(); renderPlan();
       checkAlerts(); saveCache(null, alt);
       $('status').textContent = `${L('Updated', 'Aktualisiert')} ${clock(Date.now())} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
       err = null;
@@ -1562,6 +1580,10 @@ $('list').addEventListener('click', e => {
   if (s) { const id = s.dataset.stops; st.open.has(id) ? st.open.delete(id) : st.open.add(id); render(); }
 });
 $('plan').addEventListener('click', e => {
+  if (e.target.id === 'planWhere' && st.plan && st.plan.j) {
+    st.sel = jKey(st.plan.j); st.manualSel = true; st.userMoved = false; st.follow = true; render(); drawSelected(true); st.fitted = st.sel;
+    $('mapBox').scrollIntoView({behavior: 'smooth', block: 'center'}); goToTrain(); return;
+  }
   if (e.target.id === 'planShare' && st.plan && st.plan.j) shareTrip(st.plan.j);
   if (e.target.id === 'planEdit') { openSettings(true); $('shift').focus(); }
   const pk = e.target.closest('[data-pick]');
@@ -1659,7 +1681,7 @@ setInterval(() => { if (!document.hidden) { if (st.items.length) render(); rende
 // move the train marker smoothly between refreshes
 setInterval(() => {
   if (document.hidden || !trainM || !map || !map.getContainer().offsetParent) return;
-  const it = st.items.find(x => jKey(x.j) === st.sel); const ll = it && trainLatLng(it.trip);
+  const it = selItem(); const ll = it && trainLatLng(it.trip);
   if (!ll) return;
   trainM.setLatLng(ll); showTrainInfo(it);
   if (st.follow && !st.userMoved && map.getBounds && !map.getBounds().pad(-0.25).contains(ll)) map.panTo(ll, {animate: true});

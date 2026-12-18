@@ -27,6 +27,7 @@
   --blue:#5b8cff;--ok:#3fd18a;--okbg:#10291c;--warn:#ffc94d;--warnbg:#2c2410;--bad:#ff6b78;--badbg:#2e1418;
   --hero:#1b2230;--shadow:none}}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,'Noto Sans Malayalam',system-ui,-apple-system,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -244,7 +245,8 @@ details.box>.in{padding:0 16px 14px}
 .f small{color:var(--mute);font-weight:400;font-size:14px}
 .f input,.f select,.f textarea{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--surf2);padding:0 10px}
 .f textarea{padding:10px;min-height:auto;font-family:ui-monospace,Menlo,monospace;font-size:14px}
-.f input[type=checkbox]{min-height:auto;width:22px;height:22px;accent-color:var(--brand);flex:none}
+.f input[type=checkbox]{min-height:auto;width:26px;height:26px;accent-color:var(--brand);flex:none}
+#rotaOn{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
 .row{display:flex;gap:10px;align-items:center}
 .row input[type=text]{flex:1}
 .edit summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
@@ -1559,24 +1561,27 @@ function wxAt(series, ms) {
   const hrs = series.hourly.time.map(x => new Date(x).getTime());
   let i = 0, best = Infinity;
   hrs.forEach((x, k) => { const dd = Math.abs(x - ms); if (dd < best) { best = dd; i = k; } });
+  if (best > 90 * 60000) return null;
   return {temp: series.hourly.temperature_2m[i], pop: series.hourly.precipitation_probability[i], code: series.hourly.weather_code[i]};
 }
 function renderWx() {
   const box = $('wx'), x = st.wx;
   if (!x || !x.h || !x.h.current) { box.innerHTML = ''; return; }
   const c = x.h.current, now = wxWord(c.weather_code);
-  const j = st.plan && st.plan.j || (st.items[0] && st.items[0].j);
+  const goingHome = st.reversed || !!homeFirst();
+  const j = goingHome ? (homeFirst() ? st.home.opts[0] : st.items[0] && st.items[0].j) : (st.mode === 'shift' && st.plan && st.plan.j) || (st.items[0] && st.items[0].j);
   const arrive = j ? jArr(j) : Date.now() + 3600000;
-  const there = wxAt(st.reversed ? x.h : x.w, arrive), tw = there ? wxWord(there.code) : null;
-  const nextHrPop = (wxAt(x.h, Date.now() + 30 * 60000) || {}).pop || 0;
+  const there = wxAt(goingHome ? x.h : x.w, arrive), tw = there ? wxWord(there.code) : null;
+  const here0 = goingHome && x.w.current ? x.w.current : c;
+  const nextHrPop = (wxAt(goingHome ? x.w : x.h, Date.now() + 30 * 60000) || {}).pop || 0;
   const tips = [];
-  if (now.wet || nextHrPop >= 50 || (there && there.pop >= 50)) tips.push(L('Take an umbrella', 'Regenschirm mitnehmen', 'കുട എടുക്കുക'));
+  if (wxWord(here0.weather_code).wet || nextHrPop >= 50 || (there && there.pop >= 50)) tips.push(L('Take an umbrella', 'Regenschirm mitnehmen', 'കുട എടുക്കുക'));
   if (x.icy) tips.push(L('Slippery — the walk signal allows extra time', 'Glatt – das Tempo rechnet mehr Zeit ein', 'വഴുക്കലുണ്ട് — നടത്തത്തിന് കൂടുതൽ സമയം കണക്കാക്കുന്നു'));
-  else if (c.apparent_temperature <= 0) tips.push(L('Freezing — dress warm', 'Eiskalt – warm anziehen', 'കടുത്ത തണുപ്പ് — ചൂടുള്ള വസ്ത്രം ധരിക്കുക'));
+  else if (here0.apparent_temperature <= 0) tips.push(L('Freezing — dress warm', 'Eiskalt – warm anziehen', 'കടുത്ത തണുപ്പ് — ചൂടുള്ള വസ്ത്രം ധരിക്കുക'));
   if (c.wind_speed_10m >= 40) tips.push(L('Strong wind', 'Starker Wind', 'ശക്തമായ കാറ്റ്'));
-  const hereName = st.reversed ? 'Fangschleuse' : (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz');
-  const thereName = st.reversed ? (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz') : 'Fangschleuse';
-  const cur = st.reversed ? x.w.current || c : c, cw = wxWord(cur.weather_code);
+  const hereName = goingHome ? 'Fangschleuse' : (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz');
+  const thereName = goingHome ? (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz') : 'Fangschleuse';
+  const cur = goingHome ? x.w.current || c : c, cw = wxWord(cur.weather_code);
   box.innerHTML = `<div class="wx"><div><small>${esc(hereName)} · ${L('now', 'jetzt')}</small><b>${cw.sym} ${Math.round(cur.temperature_2m)}°</b> ${esc(cw.txt)}<small>${L('feels like', 'gefühlt', 'അനുഭവപ്പെടുന്നത്')} ${Math.round(cur.apparent_temperature)}° · ${L('wind', 'Wind', 'കാറ്റ്')} ${Math.round(cur.wind_speed_10m)} km/h</small></div>
     ${there ? `<div><small>${esc(thereName)} · ${clock(arrive)}</small><b>${tw.sym} ${Math.round(there.temp)}°</b> ${esc(tw.txt)}<small>${L('rain chance', 'Regenrisiko', 'മഴ സാധ്യത')} ${there.pop}%</small></div>` : ''}
     ${tips.length ? `<div class="tip">${tips.map(esc).join(' · ')}</div>` : ''}</div>`;
@@ -1635,7 +1640,7 @@ function saveRota() {
   if (turningOn) {
     if (!$('rE1').value && cfg.shift) { $('rE1').value = cfg.shift; $('rE2').value = cfg.shiftEnd || ''; }
     if (!$('rL1').value) $('rL1').value = '14:30';
-    if (!$('rPat').value || $('rPat').value === 'E L N') $('rPat').value = $('rN1').value ? 'E L N' : 'E L';
+    if (!$('rPat').value || /^E L( N)?$/.test($('rPat').value.trim())) $('rPat').value = $('rN1').value ? 'E L N' : 'E L';
     const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // this week's Monday
     $('rStart').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
@@ -1666,7 +1671,10 @@ $('days').addEventListener('click', e => {
   const d = +b.dataset.day; cfg.days = cfg.days.includes(d) ? cfg.days.filter(x => x !== d) : [...cfg.days, d];
   store.set('tc-days', cfg.days.join(',')); fillSettings();
 });
-for (const id of ['rotaOn', 'rE1', 'rE2', 'rL1', 'rL2', 'rN1', 'rN2', 'rPat', 'rStart']) $(id).addEventListener('change', saveRota);
+for (const id of ['rotaOn', 'rE1', 'rE2', 'rL1', 'rL2', 'rN1', 'rN2', 'rPat', 'rStart']) $(id).addEventListener('change', e => {
+  if (['rL1', 'rL2', 'rN1', 'rN2', 'rPat'].includes(id) && e.target.value && !$('rotaOn').checked) { $('rotaOn').checked = true; toast(L('Rotating shifts switched on', 'Wechselschicht eingeschaltet', 'മാറിമാറി ഷിഫ്റ്റ് ഓണാക്കി')); }
+  saveRota();
+});
 $('alerts').addEventListener('change', async e => {
   cfg.alerts = e.target.checked; store.set('tc-alerts', cfg.alerts ? '1' : '0');
   if (cfg.alerts && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }

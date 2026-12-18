@@ -7,7 +7,7 @@ A live web app for commuting between Berlin (Ostkreuz, or wherever you are) and 
 - **Live map**: estimated position of your train (blue) plus every train and bus on the corridor right now
 - **Use my location**: plans the route from where you are standing
 - **Install app**: adds it to your home screen (Android/Chrome: Install button; iPhone: Share → Add to Home Screen)
-- Refreshes every 30 seconds
+- Refreshes every 45 seconds
 
 Data: public VBB feed `v6.vbb.transport.rest` (free, no key, 100 requests/minute), falling back to `v6.db.transport.rest`. Tesla's own shift buses only appear if they are in the public VBB timetable.
 

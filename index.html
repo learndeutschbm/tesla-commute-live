@@ -90,6 +90,17 @@ main{padding-top:14px;padding-bottom:28px}
 .plancard li{display:grid;grid-template-columns:minmax(64px,max-content) minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.12)}
 .plancard li small{display:block;opacity:.75;font-size:14px}
 .plancard .ok{color:#6ee7a8;font-weight:700}.plancard .bad{color:#ff9aa2;font-weight:700}
+.pace{border-radius:14px;padding:10px 14px;margin:8px 0 4px;font-size:15px}
+.pace b{display:block;font-size:22px;line-height:1.15;font-weight:800}
+.pace small{display:block;font-size:14px;opacity:.9}
+.pace.relax{background:#0f5132;color:#d1fae5}.pace.ready{background:#1e3a8a;color:#dbeafe}.pace.walk{background:#854d0e;color:#fef3c7}
+.pace.fast{background:#c2410c;color:#fff}.pace.run{background:#c8102e;color:#fff;animation:blink 1s steps(2) infinite}.pace.gone{background:#374151;color:#e5e7eb}
+@keyframes blink{50%{opacity:.75}}
+.wx{display:flex;gap:10px;flex-wrap:wrap;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 12px;box-shadow:var(--shadow)}
+.wx>div{flex:1 1 150px}
+.wx b{font-size:20px}
+.wx small{display:block;color:var(--mute);font-size:13px}
+.wx .tip{flex-basis:100%;font-weight:700;font-size:14px;color:var(--warn)}
 .ppos{background:rgba(255,255,255,.07);border-left-color:#7aa7ff;color:var(--heroInk);margin-top:12px}
 .ppos small{color:rgba(255,255,255,.72)}
 .plancard .btns button.on{background:#7aa7ff;border-color:#7aa7ff;color:#0b1220}
@@ -106,6 +117,7 @@ main{padding-top:14px;padding-bottom:28px}
 <div id="banner"></div>
 <div id="wakeBar"></div>
 <div id="plan"></div>
+<div id="wx"></div>
 <div id="homeplan"></div>
 
 <style>
@@ -268,7 +280,7 @@ details.box>.in{padding:0 16px 14px}
   <div class="wrap">
     <div class="group"><h3 data-t="gTrip">My trip</h3>
       <div class="f"><span data-t="homeStop">Home stop</span>
-        <div class="row"><input type="text" id="homeQ" placeholder="Ostkreuz" autocomplete="off"><button type="button" class="pill" id="homeFind" data-t="find">Find</button></div>
+        <div class="row"><input type="text" id="homeQ" placeholder="Street 12 or Ostkreuz" autocomplete="street-address"><button type="button" class="pill" id="homeFind" data-t="find">Find</button></div>
         <small id="homeNow"></small>
         <div class="chips" id="homeRes"></div></div>
       <label class="f"><span data-t="homeWalk">Walk from home to the stop (min)</span>
@@ -308,6 +320,8 @@ details.box>.in{padding:0 16px 14px}
       <label class="f"><span id="lWake">Wake me before my stop</span>
         <span class="row"><input type="checkbox" id="wakeOn"><span id="lWakeHelp">Buzz before my train reaches my station</span></span></label>
       <label class="f"><span id="lWakeMin">Minutes before arrival</span><input type="number" id="wakeMin" min="1" max="15" inputmode="numeric"></label>
+      <label class="f"><span id="lBeep">Beep 5 times</span>
+        <span class="row"><input type="checkbox" id="beepOn"><span id="lBeepHelp">When it's time to leave and before my stop</span></span></label>
       <label class="f"><span id="lVoice">Say it out loud</span>
         <span class="row"><input type="checkbox" id="voiceOn"><span id="lVoiceHelp">Also speak “Next stop …”</span></span></label>
       <div class="btns" style="margin:0"><button type="button" id="testAlert" data-t="testAlert">Test alert</button></div>
@@ -385,7 +399,7 @@ const TXT = {
   gAlerts: ['Alerts', 'Alarme', 'അലേർട്ടുകൾ'], gApp: ['App', 'App', 'ആപ്പ്'], swap: ['⇄ Swap', '⇄ Tauschen', '⇄ തിരിക്കുക'], useMe: ['Use my location', 'Mein Standort', 'എന്റെ സ്ഥാനം'],
   settings: ['Settings', 'Einstellungen', 'സെറ്റിംഗ്സ്'], install: ['Install', 'Installieren', 'ഇൻസ്റ്റാൾ'],
   iosHint: ['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.', 'Auf dem iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.', 'iPhone-ൽ: Safari-യിൽ Share ബട്ടൺ അമർത്തി “Add to Home Screen” തിരഞ്ഞെടുക്കുക.'],
-  lang: ['Language', 'Sprache', 'ഭാഷ'], homeStop: ['Home stop', 'Heimat-Haltestelle', 'വീട്ടിനടുത്തുള്ള സ്റ്റോപ്പ്'], find: ['Find', 'Suchen', 'തിരയുക'],
+  lang: ['Language', 'Sprache', 'ഭാഷ'], homeStop: ['Home (address or stop)', 'Zuhause (Adresse oder Haltestelle)', 'വീട് (വിലാസം അല്ലെങ്കിൽ സ്റ്റോപ്പ്)'], find: ['Find', 'Suchen', 'തിരയുക'],
   homeWalk: ['Walk from home to the stop (min)', 'Fußweg von zu Hause zur Haltestelle (Min.)', 'വീട്ടിൽ നിന്ന് സ്റ്റോപ്പിലേക്കുള്ള നടത്തം (മിനിറ്റ്)'],
   shiftEnd: ['My shift ends at', 'Meine Schicht endet um', 'എന്റെ ഷിഫ്റ്റ് തീരുന്നത്'], shiftEndHelp: ['Shows the bus and trains home after your shift.', 'Zeigt M2 und Züge nach Hause nach der Schicht.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2-ഉം വീട്ടിലേക്കുള്ള ട്രെയിനുകളും കാണിക്കും.'],
   departAt: ['Depart at', 'Abfahrt um', 'പുറപ്പെടുന്നത്'], arriveBy: ['Arrive by', 'Ankunft bis', 'എത്തേണ്ടത്'], today: ['Today', 'Heute', 'ഇന്ന്'], tomorrowO: ['Tomorrow', 'Morgen', 'നാളെ'],
@@ -452,6 +466,7 @@ const cfg = {
   wake: store.get('tc-wakeon', '1') === '1',
   wakeMin: +store.get('tc-wakemin', '3') || 3,
   voice: store.get('tc-voice') === '1',
+  beep: store.get('tc-beep', '1') === '1',
   days: store.get('tc-days', '1,2,3,4,5').split(',').filter(x => x !== '').map(Number), // JS weekdays, 0 = Sunday
   rota: store.json('tc-rota', {on: false, E: ['', ''], L: ['', ''], N: ['', ''], pat: 'E L N', start: ''})
 };
@@ -502,6 +517,7 @@ function placeParam(prefix, p) {
   return `${prefix}.latitude=${p.lat}&${prefix}.longitude=${p.lon}&${prefix}.address=${enc(p.name || 'My location')}`;
 }
 const homePlace = S => st.fromMe && st.me ? {lat: st.me.lat, lon: st.me.lon, name: L('My location', 'Mein Standort')} : (cfg.home || S.osk);
+const extraWalk = () => st.fromMe || (cfg.home && cfg.home.address) ? 0 : cfg.homeWalk; // minutes not already in the journey
 const homeName = () => st.fromMe && st.me ? L('My location', 'Mein Standort') : (cfg.home ? niceName(cfg.home.name) : 'Ostkreuz');
 
 function ends(S, tabKey = st.tab, reversed = st.reversed) {
@@ -641,7 +657,8 @@ function legHtml(l, k, legs) {
   let wait = '';
   if (!l.walking && k > 0) {
     const prev = legs[k - 1];
-    const w = dur(t(prev.arrival || prev.plannedArrival), t(l.departure || l.plannedDeparture));
+    const wm = Math.round((t(l.departure || l.plannedDeparture) - t(prev.arrival || prev.plannedArrival)) / 60000);
+    const w = wm > 0 ? dur(0, wm * 60000) : '';
     if (w) wait = `<li class="xfer"><span></span><span>${L('Change at', 'Umstieg in')} ${esc(l.origin && l.origin.name)} · <b>${w}</b> ${L('to wait', 'Wartezeit')}</span></li>`;
   }
   if (l.walking) {
@@ -723,18 +740,20 @@ function render() {
     const real = legs.filter(l => !l.walking);
     const first = legs[0];
     const cancelled = jCancelled(j);
-    const dep = first.departure || first.plannedDeparture;
-    const delayed = first.departure && first.plannedDeparture && first.departure !== first.plannedDeparture;
+    const tl = real[0] || first; // the first train or bus
+    const dep = tl.departure || tl.plannedDeparture;
+    const delayed = tl.departure && tl.plannedDeparture && tl.departure !== tl.plannedDeparture;
     const mins = Math.round((jArr(j) - t(dep)) / 60000);
     const key = jKey(j), open = key === st.sel;
+    const walkStart = first.walking ? t(first.departure) - extraWalk() * 60000 : t(dep) - extraWalk() * 60000;
     const tid = leg && leg.tripId;
     // one-line summary of the whole trip, shuttle included
     const bus = TABS[st.tab].shuttle ? (st.reversed ? busHomeBy(jDep(j) - WALK_MIN * 60000) : busAfter(jArr(j))) : null;
     const chain = [...(st.reversed && bus ? [busTag(bus.line)] : []), ...real.map(l => `<span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span>`), ...(!st.reversed && bus ? [busTag(bus.line)] : [])].join('<span class="arr">→</span>');
     const endTxt = !st.reversed && bus ? `${esc(myStop)} <b>${clock(bus.arr)}</b>` : `${esc((legs[legs.length - 1].destination || {}).name || '')} <b>${clock(jArr(j))}</b>`;
     const head = `<button type="button" class="chead" data-open="${idx}" aria-expanded="${open}">
-        <span class="cd">${t(dep) > Date.now() ? `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}` : L('Leaving now / left', 'Fährt gerade / weg')}</span>
-        <span class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(first.plannedDeparture)}</span>` : ''}${delayBadge(first.walking ? (real[0] && real[0].departureDelay) : first.departureDelay, cancelled)}<span class="dur">${isNaN(mins) ? '' : dur(0, mins * 60000)}</span></span>
+        <span class="cd">${t(dep) <= Date.now() ? L('Leaving now / left', 'Fährt gerade / weg') : walkStart < t(dep) ? (walkStart > Date.now() ? `${L('Leave home', 'Von zu Hause los', 'വീട്ടിൽ നിന്ന് ഇറങ്ങേണ്ടത്')} ${inTxt(walkStart)} · ${clock(walkStart)}` : `${L('Train leaves', 'Zug fährt', 'ട്രെയിൻ പുറപ്പെടുന്നത്')} ${inTxt(t(dep))}`) : `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}`}</span>
+        <span class="top"><span class="time">${fmt(dep)}</span>${delayed ? `<span class="plan">${fmt(tl.plannedDeparture)}</span>` : ''}${delayBadge(tl.departureDelay, cancelled)}<span class="dur">${isNaN(mins) ? '' : dur(0, mins * 60000)}</span></span>
         <span class="chain">${chain}<span class="end">→ ${endTxt}</span></span>
       </button>`;
     if (!open) return `<article class="card${cancelled ? ' cx' : ''}">${head}</article>`;
@@ -742,6 +761,7 @@ function render() {
     const pos = leg ? posText(trip, leg) : '';
     const pt = punctTxt(j);
     return `<article class="card sel${cancelled ? ' cx' : ''}">${head}
+      ${!st.plan && idx === 0 ? paceHtml(j) : ''}
       ${pos ? `<div class="pos">${pos}</div>` : ''}
       <ul class="legs">${shuttleRow('before', j)}${legs.map(legHtml).join('')}${shuttleRow('after', j)}</ul>
       ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
@@ -969,7 +989,7 @@ const jKey = j => { const l = jMainLeg(j); return l ? `${l.line ? l.line.name : 
 function optionInfo(o, shiftMs) {
   const tr = busAfter(jArr(o));
   const at = tr ? tr.arr : NaN;
-  return {j: o, key: jKey(o), tr, at, spare: Math.round((shiftMs - at) / 60000), leaveBy: jDep(o) - (st.fromMe ? 0 : cfg.homeWalk) * 60000};
+  return {j: o, key: jKey(o), tr, at, spare: Math.round((shiftMs - at) / 60000), leaveBy: jDep(o) - extraWalk() * 60000};
 }
 
 async function buildPlan(base, S) {
@@ -1009,7 +1029,7 @@ async function buildPlan(base, S) {
   const i = opts.findIndex(o => jKey(o) === jKey(j));
   const around = opts.filter((o, k) => k >= i - 1 && k <= i + 1 && jDep(o) > Date.now() - 45 * 60000);
   const options = around.map(o => optionInfo(o, shiftMs));
-  const walkHome = st.fromMe ? 0 : cfg.homeWalk;
+  const walkHome = extraWalk();
   const leaveBy = jDep(j) - walkHome * 60000;
   const caught = busAfter(jArr(j));
   const missesBus = !pickedOn && (!caught || caught.arr > target); // live delay breaks the M2 connection
@@ -1063,6 +1083,28 @@ function renderHome() {
     <ol>${m2}</ol><div class="opts">${opts}</div></div>`;
 }
 
+// how to get to the first train: minutes of walking vs minutes left
+function paceFor(j) {
+  if (!j || st.reversed) return null;
+  const first = j.legs[0], train = j.legs.find(l => !l.walking);
+  if (!train || jCancelled(j)) return null;
+  const walk = (first.walking ? Math.max(1, Math.round((t(first.arrival) - t(first.departure)) / 60000)) : 0) + extraWalk();
+  const tDep = t(train.departure || train.plannedDeparture), left = (tDep - Date.now()) / 60000;
+  const slow = st.wx && st.wx.icy ? 1.2 : 1; // ice or snow: you walk slower
+  const need = walk * slow;
+  if (left <= 0) return {k: 'gone', t: L('Train has left', 'Zug ist weg', 'ട്രെയിൻ പോയി'), s: ''};
+  if (!need) return left > 2 ? null : {k: 'run', t: L('Train leaves now', 'Zug fährt jetzt', 'ട്രെയിൻ ഇപ്പോൾ പുറപ്പെടുന്നു'), s: ''};
+  const slack = Math.round(left - need), ratio = need / left;
+  const where = esc(train.origin && train.origin.name || '');
+  if (slack > 10) return {k: 'relax', t: L('Relax', 'Entspannt', 'വിശ്രമിക്കാം'), s: L(`Leave in ${slack} min · ${Math.round(need)} min walk to ${where}`, `In ${slack} Min. los · ${Math.round(need)} Min. Fußweg bis ${where}`, `${slack} മിനിറ്റിൽ പുറപ്പെടുക · ${where}-ലേക്ക് ${Math.round(need)} മിനിറ്റ് നടത്തം`)};
+  if (slack > 3) return {k: 'ready', t: L('Get ready', 'Fertig machen', 'തയ്യാറാകൂ'), s: L(`Leave in ${slack} min`, `In ${slack} Min. los`, `${slack} മിനിറ്റിൽ പുറപ്പെടുക`)};
+  if (ratio <= 1) return {k: 'walk', t: L('Leave now — normal walk', 'Jetzt los – normales Tempo', 'ഇപ്പോൾ ഇറങ്ങൂ — സാധാരണ നടത്തം'), s: L(`${Math.round(left)} min until the train, ${Math.round(need)} min walk`, `${Math.round(left)} Min. bis zum Zug, ${Math.round(need)} Min. Fußweg`, `ട്രെയിനിന് ${Math.round(left)} മിനിറ്റ്, നടത്തം ${Math.round(need)} മിനിറ്റ്`)};
+  if (ratio <= 1.3) return {k: 'fast', t: L('Walk fast!', 'Schnell gehen!', 'വേഗം നടക്കൂ!'), s: L(`Only ${Math.round(left)} min for a ${Math.round(need)} min walk`, `Nur ${Math.round(left)} Min. für ${Math.round(need)} Min. Weg`, `${Math.round(need)} മിനിറ്റ് നടത്തത്തിന് ${Math.round(left)} മിനിറ്റ് മാത്രം`)};
+  if (ratio <= 1.8) return {k: 'run', t: L('Run!', 'Rennen!', 'ഓടൂ!'), s: L(`${Math.round(left)} min left — you can still make it`, `Noch ${Math.round(left)} Min. – du schaffst es noch`, `${Math.round(left)} മിനിറ്റ് ബാക്കി — ഇപ്പോഴും എത്താം`)};
+  return {k: 'gone', t: L('Too late for this one', 'Den schaffst du nicht mehr', 'ഇതിന് വൈകി'), s: L('Take the next train', 'Nimm den nächsten Zug', 'അടുത്ത ട്രെയിൻ എടുക്കുക')};
+}
+const paceHtml = j => { const x = paceFor(j); return x ? `<div class="pace ${x.k}"><b>${x.t}</b>${x.s ? `<small>${x.s}</small>` : ''}</div>` : ''; };
+
 function renderPlan() {
   const box = $('plan');
   const p = st.plan;
@@ -1084,6 +1126,7 @@ function renderPlan() {
   const status = p.earlier && !p.broken ? `<span class="bad">${L('Your usual train is cancelled, so take this earlier one', 'Dein üblicher Zug fällt aus – nimm diesen früheren')}</span>` : p.broken ? `<span class="bad">${L('Disrupted — see the backup above', 'Gestört – siehe Alternative oben')}</span>` : (isNaN(spare) ? '' : `<span class="ok">${L(`At your stop ${spare} min before your shift`, `${spare} Min. vor Schichtbeginn an deiner Haltestelle`, `ഷിഫ്റ്റിന് ${spare} മിനിറ്റ് മുമ്പ് നിങ്ങളുടെ സ്റ്റോപ്പിൽ`)}</span>`);
   box.innerHTML = `<div class="plancard">
     <div class="k">${shiftTxt}</div>
+    ${p.pickedOn && jDep(j) <= Date.now() ? '' : paceHtml(j)}
     <div class="big">${p.pickedOn && jDep(j) <= Date.now() ? `${L('On the train', 'Im Zug', 'ട്രെയിനിൽ')} · ${clock(jArr(j))}<span>${L('arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(jArr(j))}</span>` : `${L('Leave by', 'Los um')} ${clock(p.leaveBy)}<span>${inTxt(p.leaveBy)}</span>`}</div>
     ${status}
     ${(() => { const l = jMainLeg(j); const pt = p.trip && l ? posText(p.trip, l) : ''; return pt ? `<div class="pos ppos">${pt}</div>` : (l && l.tripId ? `<div class="pos ppos">${L('Looking for the live position…', 'Live-Position wird gesucht…', 'തത്സമയ സ്ഥാനം തിരയുന്നു…')}</div>` : ''); })()}
@@ -1128,6 +1171,23 @@ function renderBanner() {
 }
 
 /* ================= alerts ================= */
+// five short beeps (sound needs one tap on the page first: browsers block sound until then)
+let actx = null;
+const unlockAudio = () => { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} };
+document.addEventListener('pointerdown', unlockAudio, {passive: true});
+function beep(times = 5) {
+  if (!cfg.beep) return;
+  unlockAudio(); if (!actx) return;
+  const t0 = actx.currentTime + 0.05;
+  for (let i = 0; i < times; i++) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = i % 2 ? 1046 : 880;
+    g.gain.setValueAtTime(0.0001, t0 + i * 0.45); g.gain.exponentialRampToValueAtTime(0.5, t0 + i * 0.45 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.45 + 0.28);
+    o.connect(g).connect(actx.destination); o.start(t0 + i * 0.45); o.stop(t0 + i * 0.45 + 0.3);
+  }
+}
+const BUZZ5 = [300, 150, 300, 150, 300, 150, 300, 150, 300];
+
 async function notify(title, body, tag) {
   try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
   toast(`${title} — ${body}`);
@@ -1146,7 +1206,7 @@ function checkAlerts() {
   if (p && p.leaveBy && !p.error && !p.none) {
     const leg = jMainLeg(p.j), what = `${leg && leg.line ? leg.line.name : ''} ${clock(jDep(p.j))} ${L('from', 'ab')} ${p.j.legs[0].origin ? p.j.legs[0].origin.name : ''}`;
     if (now >= p.leaveBy - 10 * 60000 && now < p.leaveBy - 60000 && once(p.key + '|10')) notify(L('Leave in 10 min', 'In 10 Min. losgehen'), what, 'leave');
-    if (now >= p.leaveBy - 60000 && now < p.leaveBy + 5 * 60000 && once(p.key + '|0')) notify(L('Leave now', 'Jetzt losgehen'), what, 'leave');
+    if (now >= p.leaveBy - 60000 && now < p.leaveBy + 5 * 60000 && once(p.key + '|0')) { notify(L('Leave now', 'Jetzt losgehen'), what, 'leave'); beep(5); try { navigator.vibrate && navigator.vibrate(BUZZ5); } catch (e) {} }
   }
   const b = st.backup;
   if (b && b.leg && once(`dis|${b.leg.tripId || b.leg.plannedDeparture}|${b.why}`)) {
@@ -1184,8 +1244,8 @@ function checkWake() {
   if (now > wake.arr + 15 * 60000) { clearWake(); return; }
   if (cfg.wake && now >= wake.arr - cfg.wakeMin * 60000 && now < wake.arr + 2 * 60000 && once(`wake|${wake.key}`)) {
     const msg = L(`Next stop ${wake.dest} — get ready to get off`, `Nächster Halt ${wake.dest} – bitte aussteigen`, `അടുത്ത സ്റ്റോപ്പ് ${wake.dest} — ഇറങ്ങാൻ തയ്യാറാകുക`);
-    notify(L('Wake up!', 'Aufwachen!', 'ഉണരൂ!'), `${msg} (${clock(wake.arr)})`, 'wake');
-    try { navigator.vibrate && navigator.vibrate([800, 300, 800, 300, 800]); } catch (e) {}
+    notify(L('Wake up!', 'Aufwachen!', 'ഉണരൂ!'), `${msg} (${clock(wake.arr)})`, 'wake'); beep(5);
+    try { navigator.vibrate && navigator.vibrate(BUZZ5); } catch (e) {}
     speak(msg);
   }
 }
@@ -1413,6 +1473,7 @@ async function refresh() {
       render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); renderWake(); if (alt) renderAlt(alt);
       drawKeys(S); drawSelected(!st.userMoved && st.fitted !== st.sel); st.fitted = st.sel; drawMe(); render(); renderPlan();
       checkAlerts(); saveCache(null, alt);
+      loadWeather(S).then(() => { renderWx(); renderPlan(); render(); });
       $('status').textContent = `${L('Updated', 'Aktualisiert')} ${clock(Date.now())} · ${base.includes('vbb') ? 'VBB' : 'DB'} ${L('live feed', 'Live-Daten')}`;
       err = null;
       break;
@@ -1420,6 +1481,54 @@ async function refresh() {
   }
   if (err) { setLive(false); if (!loadCache()) $('status').textContent = `${L("Couldn't load live data", 'Live-Daten nicht ladbar')} (${err.message}). ${L('Trying again soon.', 'Neuer Versuch gleich.', 'ഉടൻ വീണ്ടും ശ്രമിക്കും.')}`; }
   st.busy = false;
+}
+// WMO weather codes -> words and a symbol
+function wxWord(c) {
+  const W = [[0, '☀', 'Clear', 'Klar', 'തെളിഞ്ഞ ആകാശം'], [2, '⛅', 'Partly cloudy', 'Teils bewölkt', 'ഭാഗികമായി മേഘാവൃതം'], [3, '☁', 'Cloudy', 'Bewölkt', 'മേഘാവൃതം'], [48, '🌫', 'Fog', 'Nebel', 'മൂടൽമഞ്ഞ്'],
+    [57, '🌦', 'Drizzle', 'Niesel', 'ചാറ്റൽമഴ'], [67, '🌧', 'Rain', 'Regen', 'മഴ'], [77, '❄', 'Snow', 'Schnee', 'മഞ്ഞുവീഴ്ച'], [82, '🌧', 'Showers', 'Schauer', 'മഴ'], [86, '❄', 'Snow showers', 'Schneeschauer', 'മഞ്ഞുവീഴ്ച'], [99, '⛈', 'Thunderstorm', 'Gewitter', 'ഇടിമിന്നൽ']];
+  const x = W.find(w => c <= w[0]) || W[W.length - 1];
+  return {sym: x[1], txt: L(x[2], x[3], x[4]), wet: c >= 51 && c <= 67 || c >= 80 && c <= 82 || c >= 95, snow: c >= 71 && c <= 77 || c === 85 || c === 86};
+}
+async function loadWeather(S) {
+  const home = cfg.home && cfg.home.lat ? cfg.home : (S && S.osk) || {lat: 52.503, lon: 13.469};
+  const work = (S && S.fang && S.fang.lat) ? S.fang : {lat: 52.41, lon: 13.80};
+  const k = `${(+home.lat).toFixed(3)},${(+home.lon).toFixed(3)}`;
+  if (st.wx && st.wx.k === k && Date.now() - st.wx.ts < 15 * 60000) return;
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${(+home.lat).toFixed(4)},${(+work.lat).toFixed(4)}&longitude=${(+home.lon).toFixed(4)},${(+work.lon).toFixed(4)}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation&hourly=temperature_2m,precipitation_probability,weather_code&timezone=Europe%2FBerlin&forecast_days=2`;
+    const r = await fetch(url); if (!r.ok) return;
+    const d = await r.json(), [h, w] = Array.isArray(d) ? d : [d, d];
+    st.wx = {k, ts: Date.now(), h, w};
+    st.wx.icy = h.current && (h.current.temperature_2m <= 0.5 && (h.current.precipitation > 0 || wxWord(h.current.weather_code).snow) || wxWord(h.current.weather_code).snow);
+  } catch (e) {}
+}
+// forecast at a time from the hourly series
+function wxAt(series, ms) {
+  if (!series || !series.hourly) return null;
+  const hrs = series.hourly.time.map(x => new Date(x).getTime());
+  let i = 0, best = Infinity;
+  hrs.forEach((x, k) => { const dd = Math.abs(x - ms); if (dd < best) { best = dd; i = k; } });
+  return {temp: series.hourly.temperature_2m[i], pop: series.hourly.precipitation_probability[i], code: series.hourly.weather_code[i]};
+}
+function renderWx() {
+  const box = $('wx'), x = st.wx;
+  if (!x || !x.h || !x.h.current) { box.innerHTML = ''; return; }
+  const c = x.h.current, now = wxWord(c.weather_code);
+  const j = st.plan && st.plan.j || (st.items[0] && st.items[0].j);
+  const arrive = j ? jArr(j) : Date.now() + 3600000;
+  const there = wxAt(st.reversed ? x.h : x.w, arrive), tw = there ? wxWord(there.code) : null;
+  const nextHrPop = (wxAt(x.h, Date.now() + 30 * 60000) || {}).pop || 0;
+  const tips = [];
+  if (now.wet || nextHrPop >= 50 || (there && there.pop >= 50)) tips.push(L('Take an umbrella', 'Regenschirm mitnehmen', 'കുട എടുക്കുക'));
+  if (x.icy) tips.push(L('Slippery — the walk signal allows extra time', 'Glatt – das Tempo rechnet mehr Zeit ein', 'വഴുക്കലുണ്ട് — നടത്തത്തിന് കൂടുതൽ സമയം കണക്കാക്കുന്നു'));
+  else if (c.apparent_temperature <= 0) tips.push(L('Freezing — dress warm', 'Eiskalt – warm anziehen', 'കടുത്ത തണുപ്പ് — ചൂടുള്ള വസ്ത്രം ധരിക്കുക'));
+  if (c.wind_speed_10m >= 40) tips.push(L('Strong wind', 'Starker Wind', 'ശക്തമായ കാറ്റ്'));
+  const hereName = st.reversed ? 'Fangschleuse' : (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz');
+  const thereName = st.reversed ? (cfg.home ? L('Home', 'Zuhause', 'വീട്') : 'Ostkreuz') : 'Fangschleuse';
+  const cur = st.reversed ? x.w.current || c : c, cw = wxWord(cur.weather_code);
+  box.innerHTML = `<div class="wx"><div><small>${esc(hereName)} · ${L('now', 'jetzt')}</small><b>${cw.sym} ${Math.round(cur.temperature_2m)}°</b> ${esc(cw.txt)}<small>${L('feels like', 'gefühlt', 'അനുഭവപ്പെടുന്നത്')} ${Math.round(cur.apparent_temperature)}° · ${L('wind', 'Wind', 'കാറ്റ്')} ${Math.round(cur.wind_speed_10m)} km/h</small></div>
+    ${there ? `<div><small>${esc(thereName)} · ${clock(arrive)}</small><b>${tw.sym} ${Math.round(there.temp)}°</b> ${esc(tw.txt)}<small>${L('rain chance', 'Regenrisiko', 'മഴ സാധ്യത')} ${there.pop}%</small></div>` : ''}
+    ${tips.length ? `<div class="tip">${tips.map(esc).join(' · ')}</div>` : ''}</div>`;
 }
 function setLive(on) { const d = $('liveDot'); if (d) d.classList.toggle('off', !on); }
 
@@ -1442,7 +1551,8 @@ function fillSettings() {
   $('myStop').innerHTML = [...new Set(M2_STOPS.slice(1, -1).map(x => x[0]))].map(n => `<option>${esc(n)}</option>`).join('');
   $('myStop').value = myStop;
   $('homeNow').textContent = `${L('Now', 'Jetzt')}: ${cfg.home ? cfg.home.name : 'Berlin Ostkreuz'}`;
-  $('wakeOn').checked = cfg.wake; $('wakeMin').value = cfg.wakeMin; $('voiceOn').checked = cfg.voice;
+  $('wakeOn').checked = cfg.wake; $('wakeMin').value = cfg.wakeMin; $('voiceOn').checked = cfg.voice; $('beepOn').checked = cfg.beep;
+  $('lBeep').textContent = L('Beep 5 times', '5-mal piepen', '5 തവണ ബീപ്പ്'); $('lBeepHelp').textContent = L("When it's time to leave and before my stop", 'Wenn ich los muss und vor meinem Halt', 'പുറപ്പെടേണ്ട സമയത്തും എന്റെ സ്റ്റോപ്പിന് മുമ്പും');
   const T = (id, en, de, ml) => { $(id).textContent = L(en, de, ml); };
   T('lWake', 'Wake me before my stop', 'Vor meinem Halt wecken', 'എന്റെ സ്റ്റോപ്പിന് മുമ്പ് ഉണർത്തുക');
   T('lWakeHelp', 'Buzz before my train reaches my station', 'Vibrieren, bevor mein Zug meinen Bahnhof erreicht', 'ട്രെയിൻ എന്റെ സ്റ്റേഷനിൽ എത്തുന്നതിന് മുമ്പ് വൈബ്രേറ്റ് ചെയ്യുക');
@@ -1490,6 +1600,7 @@ $('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60
 $('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });
 $('wakeOn').addEventListener('change', e => { cfg.wake = e.target.checked; store.set('tc-wakeon', cfg.wake ? '1' : '0'); });
 $('wakeMin').addEventListener('change', e => { cfg.wakeMin = Math.max(1, Math.min(15, +e.target.value || 3)); store.set('tc-wakemin', String(cfg.wakeMin)); renderWake(); });
+$('beepOn').addEventListener('change', e => { cfg.beep = e.target.checked; store.set('tc-beep', cfg.beep ? '1' : '0'); if (cfg.beep) beep(5); });
 $('voiceOn').addEventListener('change', e => { cfg.voice = e.target.checked; store.set('tc-voice', cfg.voice ? '1' : '0'); if (cfg.voice) speak(L('Voice alerts are on', 'Sprachansage ist an', 'ശബ്ദ അലേർട്ട് ഓണാണ്')); });
 $('days').addEventListener('click', e => {
   const b = e.target.closest('[data-day]'); if (!b) return;
@@ -1504,7 +1615,7 @@ $('alerts').addEventListener('change', async e => {
 });
 $('testAlert').addEventListener('click', async () => {
   if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) {} }
-  notify(L('Test alert', 'Testalarm'), L('This is how your leave-now alert looks.', 'So sieht dein Losgeh-Alarm aus.'), 'test');
+  notify(L('Test alert', 'Testalarm'), L('This is how your leave-now alert looks.', 'So sieht dein Losgeh-Alarm aus.'), 'test'); beep(5);
   speak(L('Next stop Fangschleuse — get ready to get off', 'Nächster Halt Fangschleuse – bitte aussteigen', 'അടുത്ത സ്റ്റോപ്പ് Fangschleuse — ഇറങ്ങാൻ തയ്യാറാകുക'));
 });
 $('homeFind').addEventListener('click', async () => {
@@ -1513,13 +1624,13 @@ $('homeFind').addEventListener('click', async () => {
   if (!q) return;
   box.textContent = L('Searching…', 'Suche…');
   try {
-    const res = await getJSON(`${st.base || BASES[0]}/locations?query=${enc(q)}&results=6&poi=false&addresses=false`);
-    const list = (Array.isArray(res) ? res : []).filter(x => x.type === 'stop' || x.type === 'station');
-    box.innerHTML = list.length ? list.map((x, i) => `<button type="button" data-i="${i}">${esc(x.name)}</button>`).join('') + `<button type="button" data-i="reset">${L('Back to Ostkreuz', 'Zurück zu Ostkreuz')}</button>` : L('No stops found.', 'Keine Haltestellen gefunden.');
+    const res = await getJSON(`${st.base || BASES[0]}/locations?query=${enc(q)}&results=8&poi=false&addresses=true`);
+    const list = (Array.isArray(res) ? res : []).filter(x => x.type === 'stop' || x.type === 'station' || (x.type === 'location' && x.address && x.latitude));
+    box.innerHTML = list.length ? list.map((x, i) => `<button type="button" data-i="${i}">${esc(x.type === 'location' ? x.address : x.name)}</button>`).join('') + `<button type="button" data-i="reset">${L('Back to Ostkreuz', 'Zurück zu Ostkreuz')}</button>` : L('No stops found.', 'Keine Haltestellen gefunden.');
     box.onclick = e => {
       const b = e.target.closest('button[data-i]'); if (!b) return;
       if (b.dataset.i === 'reset') cfg.home = null;
-      else { const x = list[+b.dataset.i]; cfg.home = {id: x.id, name: x.name, lat: x.location && x.location.latitude, lon: x.location && x.location.longitude}; }
+      else { const x = list[+b.dataset.i]; cfg.home = x.type === 'location' ? {name: x.address, lat: x.latitude, lon: x.longitude, address: true} : {id: x.id, name: x.name, lat: x.location && x.location.latitude, lon: x.location && x.location.longitude}; if (cfg.home.address) { cfg.homeWalk = 0; store.set('tc-homewalk', '0'); } }
       store.set('tc-home', cfg.home ? JSON.stringify(cfg.home) : null);
       box.innerHTML = ''; $('homeQ').value = ''; fillSettings(); setNames(stops[st.base]); st.sel = null; refresh();
       toast(`${L('Home stop', 'Heimat-Haltestelle')}: ${cfg.home ? cfg.home.name : 'Berlin Ostkreuz'}`);
@@ -1677,7 +1788,7 @@ setNames();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 // countdowns and alerts between data refreshes (alerts also run in the background while the app is open)
-setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); renderWake(); } checkAlerts(); checkWake(); }, 30000);
+setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); renderWake(); renderWx(); } checkAlerts(); checkWake(); }, 30000);
 // move the train marker smoothly between refreshes
 setInterval(() => {
   if (document.hidden || !trainM || !map || !map.getContainer().offsetParent) return;

@@ -43,34 +43,46 @@ h2{font-size:20px;line-height:1.2;margin:0}
 
 <style>
 header{background:linear-gradient(160deg,var(--brand),var(--brand2));color:#fff;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:14px}
-.hrow{display:flex;align-items:center;gap:10px}
-h1{margin:0;font-size:21px;line-height:1.1;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow{display:flex;align-items:center;gap:8px}
+h1{margin:0;font-size:19px;line-height:1.1;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:420px){h1{font-size:17px!important;letter-spacing:-.01em}.mode button{padding:0 8px}}
 .live{display:inline-block;width:9px;height:9px;border-radius:50%;background:#7CFFB2;margin-right:8px;vertical-align:middle;box-shadow:0 0 0 3px rgba(124,255,178,.25)}
 .live.off{background:#ffd166;box-shadow:0 0 0 3px rgba(255,209,102,.25)}
+.mode{display:flex;background:rgba(0,0,0,.2);border-radius:999px;padding:3px}
+.mode button{display:flex;align-items:center;gap:4px;min-height:38px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:#fff;font-weight:800;font-size:13px}
+.mode button svg,.hicon svg{width:18px;height:18px}
+.mode button[aria-pressed=true]{background:#fff;color:var(--brand)}
+.hicon{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;flex:none}
 .hbtn{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:rgba(0,0,0,.18);border-radius:14px;padding:4px;margin-top:12px}
 .seg button{min-height:44px;border:0;border-radius:11px;background:transparent;color:#fff;font-weight:800;font-size:16px}
 .seg button[aria-pressed=true]{background:#fff;color:var(--brand)}
 .route{margin-top:8px;font-size:14px;opacity:.92}
-#iosHint{display:none;margin-top:10px;font-size:15px;background:rgba(0,0,0,.22);padding:10px 12px;border-radius:12px}
+#iosHint{display:none;margin-top:6px;font-size:15px;color:var(--ink);background:var(--surf2);padding:10px 12px;border-radius:12px}
 #iosHint ol{margin:6px 0 0;padding-left:20px}
 </style>
 <header><div class="wrap">
   <div class="hrow">
     <h1><span class="live" id="liveDot"></span><span data-t="title">Tesla commute</span></h1>
-    <button id="install" class="hbtn" type="button" data-t="install">Install app</button>
-    <button id="setBtn" class="hbtn" type="button" aria-expanded="false" data-t="settings">Settings</button>
+    <div class="mode" role="group" aria-label="View">
+      <button type="button" id="modeNow" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v4l3 2M9 2h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span data-t="modeNow">Now</span></button>
+      <button type="button" id="modeShift" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span data-t="modeShift">Shift</span></button>
+    </div>
+    <button id="setBtn" class="hicon" type="button" aria-expanded="false" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
   <div class="seg" role="group" aria-label="Direction">
     <button type="button" id="dirWork" aria-pressed="true" data-t="toWork">To work</button>
     <button type="button" id="dirHome" aria-pressed="false" data-t="toHome">Home</button>
   </div>
   <div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla</span></div>
-  <div id="iosHint" role="status"></div>
 </div></header>
 
 <style>
 main{padding-top:14px;padding-bottom:28px}
+body.m-now #plan,body.m-now #homeplan{display:none}
+body.m-shift #trainsSec{display:none}
+.setup{background:var(--surf);border:1px dashed var(--line);border-radius:16px;padding:16px;margin:0 0 12px}
+.setup button{margin-top:10px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--brand);color:#fff;font-weight:800}
 .sec{margin:18px 0}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .alert{background:var(--bad);color:#fff;border-radius:16px;padding:14px 16px;margin:0 0 12px}
@@ -111,9 +123,11 @@ main{padding-top:14px;padding-bottom:28px}
 .opt small{display:block;opacity:.8;font-size:14px}
 .opt button{min-height:40px;padding:0 12px;border-radius:999px;font-weight:700}
 .status{color:var(--mute);font-size:13px}
+.sbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
 .ibtn{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surf);font-weight:700;font-size:14px}
 </style>
 <main class="wrap">
+<div class="sbar"><span class="status" id="status">Loading live data…</span><button id="refresh" class="ibtn" type="button" data-t="refresh">Refresh</button></div>
 <div id="banner"></div>
 <div id="wakeBar"></div>
 <div id="plan"></div>
@@ -180,9 +194,8 @@ details.box>.in{padding:0 16px 14px}
 .whenbar button{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:800}
 .whenbar button.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
 </style>
-<section class="sec" aria-labelledby="hTrains">
-  <div class="sechead"><h2 id="hTrains" data-t="nextTrains">Next trains</h2><button id="refresh" class="ibtn" type="button" data-t="refresh">Refresh</button></div>
-  <div class="status" id="status">Loading live data…</div>
+<section class="sec" id="trainsSec" aria-labelledby="hTrains">
+  <div class="sechead"><h2 id="hTrains" data-t="nextTrains">Next trains</h2></div>
   <div id="list"></div>
   <details class="box" id="whenBox"><summary data-t="anotherTime">Plan another time</summary><div class="in">
     <div class="whenbar">
@@ -329,6 +342,8 @@ details.box>.in{padding:0 16px 14px}
     <div class="group"><h3 data-t="gApp">App</h3>
       <label class="f"><span data-t="lang">Language</span>
         <select id="lang"><option value="en">English</option><option value="de">Deutsch</option><option value="ml">മലയാളം</option></select></label>
+      <div class="f"><span data-t="installT">Install on this phone</span><div class="row"><button id="install" class="pill" type="button" data-t="install">Install</button></div>
+        <div id="iosHint" role="status" class="sub"></div></div>
     </div>
     <p class="sub" data-t="footer">Live data from the public VBB timetable feed (v6.vbb.transport.rest, a free community service), falling back to the DB feed. Train positions are estimated from station reports and timetable, so they can be a minute or two off. Tesla shuttle times are reference times you can edit. Map © OpenStreetMap contributors.</p>
   </div>
@@ -392,6 +407,7 @@ const ML = {
 const L = (en, de, ml) => lang === 'de' ? de : lang === 'ml' ? (ml ?? ML[en] ?? en) : en;
 const TXT = {
   title: ['Tesla commute', 'Tesla-Pendeln', 'Tesla യാത്ര'],
+  modeNow: ['Now', 'Jetzt', 'ഇപ്പോൾ'], modeShift: ['Shift', 'Schicht', 'ഷിഫ്റ്റ്'], installT: ['Install on this phone', 'Auf diesem Handy installieren', 'ഈ ഫോണിൽ ഇൻസ്റ്റാൾ ചെയ്യുക'],
   toWork: ['To work', 'Zur Arbeit', 'ജോലിക്ക്'], toHome: ['Home', 'Nach Hause', 'വീട്ടിലേക്ക്'], nextTrains: ['Next trains', 'Nächste Züge', 'അടുത്ത ട്രെയിനുകൾ'],
   anotherTime: ['Plan another time', 'Andere Zeit planen', 'മറ്റൊരു സമയം നോക്കുക'], liveMap: ['Live map', 'Live-Karte', 'തത്സമയ മാപ്പ്'], recenter: ['Find train', 'Zug finden', 'ട്രെയിൻ കണ്ടെത്തുക'],
   backupS3: ['Backup: S3 via Erkner', 'Alternative: S3 über Erkner', 'പകരം വഴി: Erkner വഴി S3'], gTrip: ['My trip', 'Meine Fahrt', 'എന്റെ യാത്ര'],
@@ -455,6 +471,7 @@ const store = {
 
 const st = {tab: 're', reversed: false, fromMe: false, me: null, base: null, items: [], sel: null, open: new Set(), fitted: null, busy: false, plan: null, backup: null, when: null, home: null, follow: true, userMoved: false, manualSel: false};
 st.reversed = store.get('tc-rev') === '1';
+st.mode = store.get('tc-mode', store.get('tc-shift') || store.get('tc-rota') ? 'shift' : 'now');
 st.tab = 're'; // one main route (RE1 + Tesla shuttle); the S3 is the backup
 const cfg = {
   home: store.json('tc-home', null),           // {id, name, lat, lon} or null = Ostkreuz
@@ -761,7 +778,7 @@ function render() {
     const pos = leg ? posText(trip, leg) : '';
     const pt = punctTxt(j);
     return `<article class="card sel${cancelled ? ' cx' : ''}">${head}
-      ${!st.plan && idx === 0 ? paceHtml(j) : ''}
+      ${(st.mode === 'now' || !st.plan) && idx === 0 ? paceHtml(j) : ''}
       ${pos ? `<div class="pos">${pos}</div>` : ''}
       <ul class="legs">${shuttleRow('before', j)}${legs.map(legHtml).join('')}${shuttleRow('after', j)}</ul>
       ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
@@ -1071,7 +1088,7 @@ async function buildHome(base, S) {
 }
 function renderHome() {
   const box = $('homeplan'), h = st.home;
-  if (!h || Date.now() < h.endMs - 4 * 3600000) { box.innerHTML = ''; return; }
+  if (!h || (Date.now() < h.endMs - 4 * 3600000 && !(st.mode === 'shift' && st.reversed))) { box.innerHTML = ''; return; }
   const day = new Date(h.endMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : '';
   const m2 = h.tr ? `<li>${busTag(h.tr.line)}<span><b>${clock(h.tr.dep)}</b> ${esc(myStop)}<small>→ ${clock(h.tr.arr)} Tesla North${noteTxt(h.tr)}</small></span></li>`
     : `<li>${M2TAG}<span>${L('No shuttle saved for after your shift — add the times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
@@ -1108,7 +1125,7 @@ const paceHtml = j => { const x = paceFor(j); return x ? `<div class="pace ${x.k
 function renderPlan() {
   const box = $('plan');
   const p = st.plan;
-  if (!p) { box.innerHTML = ''; return; }
+  if (!p) { box.innerHTML = st.mode === 'shift' && !st.reversed ? `<div class="setup"><b>${L('Set your shift to plan by it', 'Schicht eintragen, um danach zu planen', 'ഷിഫ്റ്റ് അനുസരിച്ച് പ്ലാൻ ചെയ്യാൻ സമയം നൽകുക')}</b><div class="sub">${L('Enter when your shift starts and ends — or switch to Now for the next trains.', 'Trag Beginn und Ende ein – oder wechsle zu Jetzt für die nächsten Züge.', 'ഷിഫ്റ്റ് തുടങ്ങുന്നതും തീരുന്നതുമായ സമയം നൽകുക — അല്ലെങ്കിൽ അടുത്ത ട്രെയിനുകൾക്ക് “ഇപ്പോൾ” തിരഞ്ഞെടുക്കുക.')}</div><button type="button" id="planEdit">${L('Set shift', 'Schicht eintragen', 'ഷിഫ്റ്റ് സജ്ജമാക്കുക')}</button></div>` : ''; return; }
   const dd = Math.round((new Date(p.shiftMs).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
   const dayTxt = dd === 1 ? ` · ${L('tomorrow', 'morgen')}` : dd > 1 ? ` · ${new Date(p.shiftMs).toLocaleDateString(lang === 'de' ? 'de-DE' : lang === 'ml' ? 'ml-IN' : 'en-GB', {weekday: 'long'})}` : '';
   const shiftTxt = `${L('Your', 'Deine')} ${st.shiftType && SHIFT_NAMES[st.shiftType] ? SHIFT_NAMES[st.shiftType]() + ' ' : ''}${clock(p.shiftMs)} ${L('shift', 'Schicht')} · ${esc(myStop)}${dayTxt}`;
@@ -1463,7 +1480,8 @@ async function refresh() {
         st.plan.trip = inList && inList.trip ? inList.trip : (pl && pl.tripId ? await loadTrip(base, pl.tripId) : null);
         // the train I'm on, else my planned train (from 90 min before it leaves), else the first in the list
         const soon = jDep(st.plan.j) - Date.now() < 90 * 60000 && jArr(st.plan.j) > Date.now();
-        if (!st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon) st.sel = pk;
+        if (st.mode === 'shift' && !st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon) st.sel = pk;
+        if (st.mode === 'now' && st.sel === pk && !st.items.some(x => jKey(x.j) === pk) && !st.manualSel) st.sel = st.items.length ? jKey(st.items[0].j) : null;
       }
       st.home = homeR.status === 'fulfilled' ? homeR.value : st.home;
       const alt = altR.status === 'fulfilled' ? altR.value : null;
@@ -1657,6 +1675,19 @@ $('list').addEventListener('click', e => {
   if (e.target.closest('[data-later]')) { const last = st.items[st.items.length - 1]; return setWhen({mode: 'dep', ms: last ? jDep(last.j) + 60000 : (st.when ? st.when.ms : Date.now()) + 3600000}); }
   if (e.target.closest('[data-earlier]')) { const first = st.items[0]; return setWhen({mode: 'arr', ms: first ? jArr(first.j) - 60000 : (st.when ? st.when.ms : Date.now()) - 3600000}); }
 });
+function setMode(m) {
+  st.mode = m; store.set('tc-mode', m);
+  document.body.classList.toggle('m-now', m === 'now'); document.body.classList.toggle('m-shift', m === 'shift');
+  $('modeNow').setAttribute('aria-pressed', m === 'now' ? 'true' : 'false'); $('modeShift').setAttribute('aria-pressed', m === 'shift' ? 'true' : 'false');
+  // the map follows what the screen is about
+  st.manualSel = false; st.userMoved = false; st.fitted = null;
+  if (m === 'shift' && st.plan && st.plan.j) st.sel = jKey(st.plan.j);
+  else if (st.items.length) st.sel = jKey(st.items[0].j);
+  render(); renderPlan(); renderHome(); drawSelected(true); st.fitted = st.sel;
+  if (m === 'now') { $('status').scrollIntoView({block: 'nearest'}); }
+}
+$('modeNow').addEventListener('click', () => { setMode('now'); refresh(); });
+$('modeShift').addEventListener('click', () => setMode('shift'));
 function setDir(rev) {
   $('dirWork').setAttribute('aria-pressed', rev ? 'false' : 'true'); $('dirHome').setAttribute('aria-pressed', rev ? 'true' : 'false');
   if (st.reversed === rev) return;
@@ -1781,7 +1812,7 @@ if (params.get('go') === 'work' || params.get('go') === 'home') {
 }
 renderWake();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setDir(st.reversed); $('dirWork').setAttribute('aria-pressed', st.reversed ? 'false' : 'true'); $('dirHome').setAttribute('aria-pressed', st.reversed ? 'true' : 'false');
+setMode(st.mode); setDir(st.reversed); $('dirWork').setAttribute('aria-pressed', st.reversed ? 'false' : 'true'); $('dirHome').setAttribute('aria-pressed', st.reversed ? 'true' : 'false');
 initMap();
 applyLang();
 setNames();

@@ -216,9 +216,8 @@ details.box>.in{padding:0 16px 14px}
 #recenter{position:absolute;right:10px;bottom:10px;z-index:500;min-height:40px;padding:0 14px;border-radius:999px;border:0;background:var(--surf);color:var(--ink);font-weight:800;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .leaflet-container{font-family:inherit;background:var(--surf2)}
 @media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.78) saturate(.85)}}
-#trainInfo{position:absolute;left:10px;right:10px;top:10px;z-index:600;background:var(--surf);color:var(--ink);border-radius:12px;padding:8px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
+#trainInfo{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:14px;font-weight:700}
 #trainInfo small{display:block;font-weight:500;color:var(--mute);font-size:13px}
-.leaflet-top.leaflet-left{top:64px}
 .tpin{position:relative}
 .tpin::before{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(31,95,255,.35);animation:pulse 1.8s ease-out infinite}
 @keyframes pulse{0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.6);opacity:0}}
@@ -230,7 +229,8 @@ details.box>.in{padding:0 16px 14px}
 </style>
 <section class="sec" aria-labelledby="hMap">
   <div class="sechead"><h2 id="hMap" data-t="liveMap">Live map</h2></div>
-  <div id="mapBox"><div id="trainInfo" hidden></div><div id="map"></div><div id="mapNote">Map loading…</div><button id="recenter" type="button" data-t="recenter">Find train</button></div>
+  <div id="trainInfo" hidden></div>
+  <div id="mapBox"><div id="map"></div><div id="mapNote">Map loading…</div><button id="recenter" type="button" data-t="recenter">Find train</button></div>
 </section>
 
 <details class="box" id="altBox"><summary id="altSum" data-t="backupS3">Backup: S3 via Erkner</summary><div class="in">
@@ -492,7 +492,7 @@ const notified = store.json('tc-notified', {});
 const stops = {}; // base -> {key: {id, name, lat, lon}}
 
 /* ================= data ================= */
-const niceName = n => String(n || '').replace(/^(S\+U|S|U)\s+/, '').replace(/\s+Bhf\b/, '').replace(/\s*\(Berlin\)/, '').replace(/^Grünheide,\s*/, '').trim();
+const niceName = n => String(n || '').replace(/^(S\+U|S|U)\s+/, '').replace(/,?\s+(Bhf|Bahnhof)\b/, '').replace(/,\s*$/, '').replace(/\s*\(Berlin\)/, '').replace(/^Grünheide,\s*/, '').trim();
 // clean stop names in API answers once, so every screen shows short names
 function tidy(x) {
   if (Array.isArray(x)) { for (const v of x) tidy(v); return x; }
@@ -1403,13 +1403,21 @@ function selItem() {
   if (it) return it;
   const p = st.plan;
   if (p && p.j && jKey(p.j) === st.sel) return {j: p.j, leg: jMainLeg(p.j), trip: p.trip || null};
+  const h = st.home;
+  if (h && h.opts && h.opts[0] && jKey(h.opts[0]) === st.sel) return {j: h.opts[0], leg: jMainLeg(h.opts[0]), trip: h.trip || null};
   return null;
 }
+const homeFirst = () => st.mode === 'shift' && (st.reversed || currentShift()) && st.home && st.home.opts && st.home.opts[0];
 function drawSelected(fit) {
   if (!map) return;
   L_route.clearLayers();
   if (trainM) { trainM.remove(); trainM = null; }
   const item = selItem();
+  if (item && !item.trip) {
+    const box = $('trainInfo'), l = item.leg;
+    box.innerHTML = `${esc(l && l.line ? l.line.name : '')} ${fmt(l && l.plannedDeparture)} · ${L('the live position shows from about 2 h before it leaves', 'die Live-Position erscheint ca. 2 Std. vor Abfahrt', 'പുറപ്പെടുന്നതിന് ഏകദേശം 2 മണിക്കൂർ മുമ്പ് മുതൽ തത്സമയ സ്ഥാനം കാണിക്കും')}`;
+    box.hidden = false; return;
+  }
   if (!item || !item.trip || !item.trip.stopovers) { showTrainInfo(null); return; }
   const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
@@ -1499,10 +1507,16 @@ async function refresh() {
         st.plan.trip = inList && inList.trip ? inList.trip : (pl && pl.tripId && jDep(st.plan.j) - Date.now() < 3 * 3600000 ? await loadTrip(base, pl.tripId) : null);
         // the train I'm on, else my planned train (from 90 min before it leaves), else the first in the list
         const soon = jDep(st.plan.j) - Date.now() < 90 * 60000 && jArr(st.plan.j) > Date.now();
-        if (st.mode === 'shift' && !st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon) st.sel = pk;
+        if (st.mode === 'shift' && !st.manualSel && !(wake && st.items.some(x => jKey(x.j) === wake.key)) && soon && !currentShift()) st.sel = pk;
         if (st.mode === 'now' && st.sel === pk && !st.items.some(x => jKey(x.j) === pk) && !st.manualSel) st.sel = st.items.length ? jKey(st.items[0].j) : null;
       }
       st.home = homeR.status === 'fulfilled' ? homeR.value : st.home;
+      if (homeFirst() && !st.manualSel) {
+        const hj = st.home.opts[0], hl = jMainLeg(hj);
+        st.sel = jKey(hj);
+        // live position only matters from about 2 h before it leaves
+        st.home.trip = hl && hl.tripId && jDep(hj) - Date.now() < 2 * 3600000 ? await loadTrip(base, hl.tripId) : null;
+      }
       const alt = altR.status === 'fulfilled' ? altR.value : null;
       const seen = [...st.items.map(x => x.j), ...(st.plan && st.plan.options ? st.plan.options.map(o => o.j) : []), ...(st.plan && st.plan.j ? [st.plan.j] : [])];
       recordPunct(seen); updateWake(seen);
@@ -1600,7 +1614,7 @@ function fillSettings() {
   T('lRota', 'Rotating shifts', 'Wechselschicht', 'മാറിമാറി വരുന്ന ഷിഫ്റ്റുകൾ');
   T('lRotaHelp', 'Early, late and night weeks change by themselves', 'Früh-, Spät- und Nachtwochen wechseln automatisch', 'രാവിലെ, ഉച്ചകഴിഞ്ഞ്, രാത്രി ആഴ്ചകൾ സ്വയം മാറും');
   T('lStart', 'Start', 'Beginn', 'തുടക്കം'); T('lEnd', 'End', 'Ende', 'അവസാനം');
-  T('lE', SHIFT_NAMES.E(), SHIFT_NAMES.E(), SHIFT_NAMES.E()); T('lL', SHIFT_NAMES.L(), SHIFT_NAMES.L(), SHIFT_NAMES.L()); T('lN', SHIFT_NAMES.N(), SHIFT_NAMES.N(), SHIFT_NAMES.N());
+  T('lE', SHIFT_NAMES.E(), SHIFT_NAMES.E(), SHIFT_NAMES.E()); T('lL', L('Late (2nd)', 'Spät (2.)', 'രണ്ടാം ഷിഫ്റ്റ്'), L('Late (2nd)', 'Spät (2.)', 'രണ്ടാം ഷിഫ്റ്റ്'), L('Late (2nd)', 'Spät (2.)', 'രണ്ടാം ഷിഫ്റ്റ്')); T('lN', SHIFT_NAMES.N(), SHIFT_NAMES.N(), SHIFT_NAMES.N());
   T('lPat', 'Week order (E = early, L = late, N = night, X = week off)', 'Wochenfolge (E = früh, L = spät, N = Nacht, X = frei)', 'ആഴ്ചകളുടെ ക്രമം (E = രാവിലെ, L = ഉച്ചകഴിഞ്ഞ്, N = രാത്രി, X = അവധി)');
   T('lRStart', 'The first week in that order starts on', 'Die erste Woche dieser Folge beginnt am', 'ആ ക്രമത്തിലെ ആദ്യ ആഴ്ച തുടങ്ങുന്നത്');
   const dn = lang === 'de' ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'] : lang === 'ml' ? ['ഞായർ', 'തിങ്കൾ', 'ചൊവ്വ', 'ബുധൻ', 'വ്യാഴം', 'വെള്ളി', 'ശനി'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1616,7 +1630,15 @@ function fillSettings() {
 }
 function saveRota() {
   const r = cfg.rota;
+  const turningOn = !r.on && $('rotaOn').checked;
   r.on = $('rotaOn').checked;
+  if (turningOn) {
+    if (!$('rE1').value && cfg.shift) { $('rE1').value = cfg.shift; $('rE2').value = cfg.shiftEnd || ''; }
+    if (!$('rL1').value) $('rL1').value = '14:30';
+    if (!$('rPat').value || $('rPat').value === 'E L N') $('rPat').value = $('rN1').value ? 'E L N' : 'E L';
+    const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // this week's Monday
+    $('rStart').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
   for (const k of ['E', 'L', 'N']) r[k] = [$(`r${k}1`).value || '', $(`r${k}2`).value || ''];
   r.pat = $('rPat').value || 'E L N'; r.start = $('rStart').value || r.start;
   store.set('tc-rota', JSON.stringify(r)); $('rotaBox').hidden = !r.on; fillSettings();
@@ -1695,12 +1717,14 @@ $('list').addEventListener('click', e => {
   if (e.target.closest('[data-earlier]')) { const first = st.items[0]; return setWhen({mode: 'arr', ms: first ? jArr(first.j) - 60000 : (st.when ? st.when.ms : Date.now()) - 3600000}); }
 });
 function setMode(m) {
+  if (m === 'shift' && homeFirst()) { st.sel = jKey(st.home.opts[0]); }
   st.mode = m; store.set('tc-mode', m);
   document.body.classList.toggle('m-now', m === 'now'); document.body.classList.toggle('m-shift', m === 'shift');
   $('modeNow').setAttribute('aria-pressed', m === 'now' ? 'true' : 'false'); $('modeShift').setAttribute('aria-pressed', m === 'shift' ? 'true' : 'false');
   // the map follows what the screen is about
   st.manualSel = false; st.userMoved = false; st.fitted = null;
-  if (m === 'shift' && st.plan && st.plan.j) st.sel = jKey(st.plan.j);
+  if (m === 'shift' && homeFirst()) st.sel = jKey(st.home.opts[0]);
+  else if (m === 'shift' && st.plan && st.plan.j) st.sel = jKey(st.plan.j);
   else if (st.items.length) st.sel = jKey(st.items[0].j);
   render(); renderPlan(); renderHome(); drawSelected(true); st.fitted = st.sel;
   if (m === 'now') { $('status').scrollIntoView({block: 'nearest'}); }

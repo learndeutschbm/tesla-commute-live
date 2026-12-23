@@ -2035,6 +2035,11 @@ function renderStops(item) {
 }
 $('stopline').addEventListener('click', e => { const b = e.target.closest('[data-sll]'); if (b && map) { st.userMoved = true; st.follow = false; map.setView(b.dataset.sll.split(',').map(Number), Math.max(map.getZoom(), 13), {animate: true}); if (!riding()) showMap(); } });
 const arrowSvg = p => `<span class="ar"><svg viewBox="0 0 20 20" width="16" height="16" style="transform:rotate(${heading(p).toFixed(0)}deg)"><path d="M2 8h8V4l8 6-8 6v-4H2z" fill="#fff"/></svg></span>`;
+// "Left Erkner 00:34 · at Ostkreuz 01:03 (in 18 min)": a time that is over always says so
+function otherTimes(l) {
+  const d = t(l.departure || l.plannedDeparture), a = t(l.arrival || l.plannedArrival), from = esc(l.origin && l.origin.name), to = esc(l.destination && l.destination.name), arr = isNaN(a) ? '' : ` · ${L('at', 'an', '')} ${to} <b>${clock(a)}</b> (${inTxt(a)})`;
+  return d < Date.now() ? `${L(`Left ${from}`, `Ab ${from}`, `${from} വിട്ടത്`)} ${clock(d)}${arr}` : `${L(`Leaves ${from}`, `Ab ${from}`, `${from} പുറപ്പെടുന്നത്`)} <b>${clock(d)}</b> (${inTxt(d)})${arr}`;
+}
 function drawOthers(quick) {
   if (!map || !L_other) return;
   L_other.clearLayers(); others = [];
@@ -2052,7 +2057,7 @@ function drawOthers(quick) {
     others.push({m, o});
   }
   if (quick === true) return; // only the map moved, the list stays
-  $('others').innerHTML = all.filter(o => !o.sel).map(o => `<button type="button" data-ot="${esc(o.key)}" style="--c:${o.col}">${arrowSvg(o.p)}<span><b>${esc(o.no)}</b> ${esc(o.to)}<small>${esc(trainStatus(o).text)}</small><small>${esc(o.leg.origin && o.leg.origin.name)} <b>${fmt(o.leg.departure || o.leg.plannedDeparture)}</b>${late(o.leg.departureDelay)}</small></span></button>`).join('');
+  $('others').innerHTML = all.filter(o => !o.sel).map(o => `<button type="button" data-ot="${esc(o.key)}" style="--c:${o.col}">${arrowSvg(o.p)}<span><b>${esc(o.no)}</b> ${esc(o.to)}<small>${esc(trainStatus(o).text)}</small><small>${otherTimes(o.leg)}</small></span></button>`).join('');
 }
 function pickOther(key) { const row = board.rows.find(x => rowKey(x) === key); if (row) st.picked = rowJourney(row); st.sel = key; st.manualSel = true; st.fitted = key; render(); drawSelected(false); }
 $('others').addEventListener('click', e => { const b = e.target.closest('[data-ot]'); if (b) pickOther(b.dataset.ot); });

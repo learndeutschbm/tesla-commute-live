@@ -273,7 +273,7 @@ details.fold h2{font-size:18px;margin:0}
 @media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.78) saturate(.85)}}
 #trainInfo{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:14px;font-weight:700}
 #trainInfo small{display:block;font-weight:500;color:var(--mute);font-size:13px}
-.train{width:80px;height:24px;transform-origin:30px 12px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.train{width:106.5px;height:25.5px;transform-origin:48px 13px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
 .train svg{display:block;overflow:visible}
 .beam{opacity:0}.lamp{opacity:.5}
 .train.go .beam{animation:beam 2.4s ease-in-out infinite}.train.go .lamp{opacity:1}
@@ -925,22 +925,38 @@ function heading(p) {
   return dx || dy ? -Math.atan2(dy, dx) * 180 / Math.PI : 0;
 }
 // a two-car train seen from above, in the line's colour
-function trainSvg(col) {
-  const car = (x, front) => `<g transform="translate(${x} 0)">
-    <path d="${front ? 'M2 7h23c7 0 11 4 11 8s-4 8-11 8H2a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z' : 'M11 7h23a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H11C4 23 0 19 0 15s4-8 11-8z'}" fill="${col}" stroke="#fff" stroke-width="1.6"/>
-    <rect x="${front ? 3 : 9}" y="10.6" width="${front ? 21 : 24}" height="8.8" rx="1.6" fill="#fff" opacity=".22"/>
-    
-    <path d="${front ? 'M27 9.6c4 .8 6 3 6 5.4s-2 4.6-6 5.4c1.3-3.4 1.3-7.4 0-10.8z' : 'M9 9.6C5 10.4 3 12.6 3 15s2 4.6 6 5.4c-1.3-3.4-1.3-7.4 0-10.8z'}" fill="#101622"/></g>`;
-  return `<svg viewBox="0 0 100 30" width="80" height="24" aria-hidden="true"><defs><linearGradient id="beamG"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></linearGradient></defs><path class="beam" d="M75 12.5 99 5v20L75 17.5z" fill="url(#beamG)"/>
-    <rect x="35" y="12" width="6" height="6" fill="#39414f"/>${car(1, false)}${car(39, true)}
-    <path d="M79 6.5 93 15 79 23.5l3.6-8.5z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
-    <path class="dir" d="M13 10l6 5-6 5M22 10l6 5-6 5M46 10l6 5-6 5M55 10l6 5-6 5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle class="lamp" cx="73.6" cy="11.6" r="1.3" fill="#fff6d0"/><circle class="lamp" cx="73.6" cy="18.4" r="1.3" fill="#fff6d0"/></svg>`;
+// two different trains, seen from the side: RE1 = double-decker regional train, S3 = boxy S-Bahn (power rail, so nothing on the roof)
+function trainSvg(col, sbahn) {
+  const wheel = x => `<circle cx="${x}" cy="29.6" r="2.7" fill="#20262f" stroke="#c9d0d8" stroke-width=".9"/>`, bogie = x => `<rect x="${x - 1}" y="26.6" width="13" height="2.4" rx="1" fill="#2b323c"/>${wheel(x + 1.5)}${wheel(x + 9.5)}`;
+  const win = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#bfe3f7"/>`;
+  const door = (x, y, h, fill) => `<rect x="${x}" y="${y}" width="8" height="${h}" rx=".9" fill="${fill}" stroke="#1b222c" stroke-width=".5"/><path d="M${x + 4} ${y}v${h}" stroke="#1b222c" stroke-width=".6"/><rect x="${x + 1}" y="${y + 1.4}" width="2.1" height="6" rx=".5" fill="#26313e"/><rect x="${x + 4.9}" y="${y + 1.4}" width="2.1" height="6" rx=".5" fill="#26313e"/>`;
+  const arrow = `<path d="M130.5 10.5 141 17l-10.5 6.5 2.6-6.5z" fill="${col}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`, wrap = x => `<svg viewBox="0 0 142 34" width="106.5" height="25.5" aria-hidden="true">${x}${arrow}</svg>`;
+  const edge = (...d) => `<g class="body" stroke="#fff" stroke-width="3.2" stroke-linejoin="round">${d.map(x => `<path d="${x}" fill="#fff"/>`).join('')}</g>`, joint = '<rect x="59.5" y="9" width="5" height="16" fill="#2b323c"/>';
+  if (sbahn) {
+    const rear = 'M5 6H60.5V26.5H3.500Q2 26.5 2 25V9Q2 6 5 6Z', front = 'M63.5 6H118Q123.5 6 124.5 11L126.5 24Q126.7 26.5 124.5 26.500H63.500Z';
+    return wrap(`${edge(rear, front)}${[8, 45, 68, 108].map(bogie).join('')}${joint}
+      <path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/><path d="M5 4.600h54v2.400H4zM65 4.600h53l2 2.400H65z" fill="#6f7a86"/>
+      <path d="M2 10H60.500v9.500H2zM63.5 10H113v9.500H63.500z" fill="#f3e3b3"/>
+      ${[5, 21.5, 38, 53.5].map((x, i) => win(x, 11.5, i === 3 ? 5.5 : 6.5, 6.5)).join('')}${[66, 82.5, 99].map(x => win(x, 11.5, 6.5, 6.5)).join('')}
+      ${[12.5, 29, 45].map(x => door(x, 10, 15, col)).join('')}${[73.5, 90].map(x => door(x, 10, 15, col)).join('')}
+      <path d="M115.5 9H120.500Q122.5 9 123 11.500L124 18.500H115.500Z" fill="#101722"/><path d="M117 10.500h3.300l.9 4.500z" fill="#6fa9c8" opacity=".8"/>
+      <circle class="lamp" cx="123.8" cy="22" r="1.5" fill="#ffe9a0"/><circle cx="4.2" cy="22" r="1.1" fill="#ff5a4d"/>`);
+  }
+  const rear = 'M6 3.500H60.500V26.500H3.500C1.5 26.5 1 25 1.2 23.200C1.6 15 3 8 6 3.500Z', front = 'M63.5 6.500H110C118 7.5 125 15.5 127 22.500C127.7 25 126.5 26.5 124.5 26.500H63.500Z';
+  return wrap(`<path d="M80 5 85 1.2 90 5M81.5 1.200h7" fill="none" stroke="#2b323c" stroke-width="1.3"/>${edge(rear, front)}${[9, 44, 68, 106].map(bogie).join('')}${joint}
+    <path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/><path d="M8 2h51v2.300H6zM65 4.600h44l4 2.600H65z" fill="#8d98a5"/>
+    <path d="M5.8 6.500H60.500v6H3.500zM3 15.800H60.500v6H2zM63.5 10.400H104v8.600H63.500Z" fill="#17202b"/>
+    ${[9, 17, 25, 33, 41, 49].map(x => win(x, 7.3, 6.3, 4.4)).join('')}${[5.5, 25, 33, 53].map(x => win(x, 16.6, 6.3, 4.4)).join('')}${[65, 82.5, 90, 97].map(x => win(x, 11.6, 6.4, 6.2)).join('')}
+    ${door(14.5, 14, 11.2, '#f4f6f8')}${door(42.5, 14, 11.2, '#f4f6f8')}${door(73, 10.6, 14.6, '#f4f6f8')}
+    <path d="M63.5 22.600H126.900l.4 1.700H63.500z" fill="#fff" opacity=".9"/>
+    <path d="M108.5 9.200H113C118 10.8 121.5 15 123.5 19H110Q108.5 19 108.5 17.500Z" fill="#101722"/><path d="M111 10.600h2.400c2.6 1.2 4.6 3.2 6 5.400z" fill="#6fa9c8" opacity=".75"/>
+    <circle class="lamp" cx="124.3" cy="21.3" r="1.5" fill="#ffe9a0"/><circle cx="3.2" cy="23.7" r="1" fill="#ff5a4d"/>`);
 }
 function poseTrain(p) {
   const el = trainM && trainM.getElement && trainM.getElement(), t0 = el && el.querySelector('.train');
   if (!t0) return;
-  t0.style.transform = `rotate(${heading(p).toFixed(1)}deg)`; t0.classList.toggle('go', p.moving);
+  // seen from the side: turn it with the track, and mirror it when it runs to the left so it never hangs upside down
+  const a = heading(p); t0.style.transform = `rotate(${a.toFixed(1)}deg)${Math.cos(a * Math.PI / 180) < 0 ? ' scaleY(-1)' : ''}`; t0.classList.toggle('go', p.moving);
 }
 
 function delayBadge(sec, cancelled) {
@@ -1922,7 +1938,7 @@ function layoutMap(item, trains) {
   const sel = trains.find(o => o.sel), all = trains.map(o => ({o, q: pt(o.p.ll)}));
   if (sel) {
     const m = all.find(x => x.o === sel), a = heading(sel.p) * Math.PI / 180; m.own = {b: [], r: 16};
-    for (let k = -26; k <= 48; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k, m.q[1] + Math.sin(a) * k, 22, 22));
+    for (let k = -40; k <= 52; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k, m.q[1] + Math.sin(a) * k, 25, 25));
     solid.push(...m.own.b);
   }
   // 2) the other trains
@@ -2057,7 +2073,7 @@ function drawSel(fit) {
   s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
-  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line))}</div>`, iconSize: [80, 24], iconAnchor: [30, 12]}), zIndexOffset: 1000}).addTo(map);
+  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line), /^S/.test(item.leg.line.name || ''))}</div>`, iconSize: [106, 26], iconAnchor: [48, 13]}), zIndexOffset: 1000}).addTo(map);
   if (ll) poseTrain(trainPose(item.trip));
   showTrainInfo(item);
   if (fit && pts.length) {

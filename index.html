@@ -305,6 +305,11 @@ details.fold h2{font-size:18px;margin:0}
 #stopline .tm small{display:block;color:var(--mute);font-weight:500;font-size:12px}
 #stopline .nowrow{background:var(--c);color:var(--ci,#fff);border-radius:10px;padding:8px 10px;margin:3px 0;font-weight:800;font-size:14px}
 #stopline .nowrow small{display:block;font-weight:600}
+#stopline .chgbox{border-top:1px solid var(--line);margin-top:8px;padding-top:10px}
+#stopline .chgbox p{margin:0 0 8px;font-size:14px;color:var(--mute)}
+#stopline .chg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left}
+#stopline .chg .ln{align-self:center}#stopline .chg .badge{white-space:nowrap}
+#stopline .chg small{display:block;color:var(--mute);font-size:13px}
 #stopline .trk{height:4px;border-radius:4px;background:rgba(125,125,125,.45);margin-top:6px;overflow:hidden}#stopline .trk i{display:block;height:100%;background:currentColor}
 </style>
 <style>
@@ -444,6 +449,8 @@ body.ride #stopline{flex:1;min-height:0;overflow-y:auto;margin:0;border:0;border
         <select id="myStop"></select></label>
       <label class="f"><span id="lSud">Walk from my stop to Tesla Süd (min)</span>
         <input type="number" id="sudWalk" min="0" max="60" inputmode="numeric"></label>
+      <label class="f"><span id="lChg">Change trains in Erkner, normal walk (min)</span>
+        <input type="number" id="chgWalk" min="3" max="20" inputmode="numeric"></label>
     </div>
     <div class="group"><h3 data-t="gShift">My shift</h3>
       <label class="f"><span data-t="shift">My shift starts at</span>
@@ -981,8 +988,8 @@ function legHtml(l, k, legs) {
   if (!l.walking && k > 0) {
     const prev = legs[k - 1];
     const wm = Math.round((t(l.departure || l.plannedDeparture) - t(prev.arrival || prev.plannedArrival)) / 60000);
-    const w = wm > 0 ? dur(0, wm * 60000) : '';
-    if (w) wait = `<li class="xfer"><span></span><span>${L('Change at', 'Umstieg in')} ${esc(l.origin && l.origin.name)} · <b>${w}</b> ${L('to wait', 'Wartezeit')}</span></li>`;
+    const w = wm > 0 ? dur(0, wm * 60000) : '', pt = [...legs.slice(0, k)].reverse().find(x => !x.walking), pc = pt && isTrain(pt.line) && isTrain(l.line) && isErk(l.origin) ? chgPace(t(pt.arrival || pt.plannedArrival), t(l.departure || l.plannedDeparture)) : null;
+    if (w) wait = `<li class="xfer"><span></span><span>${L('Change at', 'Umstieg in')} ${esc(l.origin && l.origin.name)} · <b>${w}</b> ${L('to wait', 'Wartezeit')}${pc ? ` ${chgBadge(pc)}` : ''}</span></li>`;
   }
   if (l.walking) {
     const m = Math.max(1, Math.round((t(l.arrival) - t(l.departure)) / 60000) || 1);
@@ -1497,9 +1504,9 @@ async function buildHome(base, S) {
   const e = ends(S, 're', true);
   let js = [];
   try { js = (await getJSON(journeysURL(base, e, `&departure=${enc(new Date(ready).toISOString())}`).replace('results=6', 'results=8'))).journeys || []; } catch (err) { return {endMs, tr, ready, error: true}; }
-  return {endMs, tr, ready, last: lastGood(js), opts: js.filter(j => jDep(j) >= ready - 60000 && !jCancelled(j)).sort((a, b) => jDep(a) - jDep(b)).slice(0, 4)};
+  return {endMs, tr, ready, last: lastGood(js), opts: js.filter(j => jDep(j) >= ready - 60000 && !jCancelled(j) && !missed(j)).sort((a, b) => jDep(a) - jDep(b)).slice(0, 4)};
 }
-const homeFast = h => { let b = null, bt = Infinity; for (const j of (h.opts || []).some(j => reach(j, true) !== false) ? h.opts.filter(j => reach(j, true) !== false) : h.opts || []) { const a = jArr(j); if (a < bt) { bt = a; b = jKey(j); } } return (h.opts || []).length > 1 ? b : null; };
+const homeFast = h => { let b = null, bt = Infinity; for (const j of (h.opts || []).some(j => reach(j, true) !== false && !missed(j)) ? h.opts.filter(j => reach(j, true) !== false && !missed(j)) : h.opts || []) { const a = jArr(j); if (a < bt) { bt = a; b = jKey(j); } } return (h.opts || []).length > 1 ? b : null; };
 st.more = store.json('tc-more', {});
 const moreBtn = k => `<button type="button" class="more" data-more="${k}" aria-expanded="${!!st.more[k]}">${st.more[k] ? L('Show less', 'Weniger zeigen', 'ചുരുക്കുക') : L('Details and other trains', 'Details und andere Züge', 'വിശദാംശങ്ങളും മറ്റ് ട്രെയിനുകളും')}</button>`;
 function toggleMore(e, draw) { const b = e.target.closest('[data-more]'); if (!b) return false; st.more[b.dataset.more] = !st.more[b.dataset.more]; store.set('tc-more', JSON.stringify(st.more)); draw(); return true; }
@@ -1522,11 +1529,11 @@ function renderHome() {
       <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small><small>${trainInfo(leg)}</small>${goneTxt(j, true)}</div>${detailBtn(key)}${picked ? '' : `<button type="button" data-hpick="${esc(key)}">${L('Take this one', 'Diesen nehmen', 'ഇത് എടുക്കാം')}</button>`}${detailHtml(j, key, true)}</div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
   const endsIn = h.endMs > Date.now() ? ` · ${inTxt(h.endMs)}` : '';
   const homeAt = chosen ? jArr(chosen) + extraWalk() * 60000 : NaN, busOk = hb && chosen && jDep(chosen) - hb.arr < 3 * 3600000 && jDep(chosen) >= hb.arr;
-  const left = busOk && hb.dep < Date.now() - 60000, go = busOk && !left && !goneTxt(chosen, true) ? hb.dep : chosen ? jDep(chosen) : hb ? hb.dep : NaN, lg = h.last;
-  const chain = chosen ? chainHtml([busOk && !left && !goneTxt(chosen, true) ? chainStep(busTag(hb.line), clock(hb.dep), esc(myStop)) : '', ...legSteps(chosen), chainStep(`<span class="ln" style="background:#374151">${L('Home', 'Zuhause', 'വീട്')}</span>`, `~${clock(homeAt)}`, esc(homeName()))]) : '';
+  const left = busOk && hb.dep < Date.now() - 60000, go = busOk && !left && (missed(chosen) || !goneTxt(chosen, true)) ? hb.dep : chosen ? jDep(chosen) : hb ? hb.dep : NaN, lg = h.last;
+  const chain = chosen ? chainHtml([busOk && !left && (missed(chosen) || !goneTxt(chosen, true)) ? chainStep(busTag(hb.line), clock(hb.dep), esc(myStop)) : '', ...legSteps(chosen), chainStep(`<span class="ln" style="background:#374151">${L('Home', 'Zuhause', 'വീട്')}</span>`, `~${clock(homeAt)}`, esc(homeName()))]) : '';
   const lgTxt = lg && chosen ? `<div class="lastgood">${jDep(chosen) > lg.dep ? L(`The last good train was ${esc(lg.line)} ${clock(lg.dep)}.`, `Der letzte gute Zug war ${esc(lg.line)} ${clock(lg.dep)}.`, `അവസാനത്തെ നല്ല ട്രെയിൻ ${esc(lg.line)} ${clock(lg.dep)} ആയിരുന്നു.`) : `${L('Last good train home', 'Letzter guter Zug nach Hause', 'വീട്ടിലേക്കുള്ള അവസാന നല്ല ട്രെയിൻ')}: ${esc(lg.line)} ${clock(lg.dep)}. ${L(`After that ${clock(lg.nDep)}, ${lg.nMin} min${lg.chg ? ' with a change' : ''}.`, `Danach ${clock(lg.nDep)}, ${lg.nMin} Min.${lg.chg ? ' mit Umstieg' : ''}.`, `അതിന് ശേഷം ${clock(lg.nDep)}, ${lg.nMin} മിനിറ്റ്${lg.chg ? ', മാറിക്കയറണം' : ''}.`)}`}</div>` : '';
   box.innerHTML = `<div class="plancard"><div class="k">${L('After your shift', 'Nach der Schicht', 'ഷിഫ്റ്റിന് ശേഷം')} · ${L('ends', 'Ende', 'തീരുന്നത്')} ${clock(h.endMs)}${day}${endsIn}</div>
-    <div class="big">${isNaN(go) ? '–' : `${busOk && !left && !goneTxt(chosen, true) ? L('Bus at', 'Bus um', 'ബസ്') : L('Train at', 'Zug um', 'ട്രെയിൻ')} ${clock(go)}<span>${inTxt(go)}</span>`}</div>
+    <div class="big">${isNaN(go) ? '–' : `${busOk && !left && (missed(chosen) || !goneTxt(chosen, true)) ? L('Bus at', 'Bus um', 'ബസ്') : L('Train at', 'Zug um', 'ട്രെയിൻ')} ${clock(go)}<span>${inTxt(go)}</span>`}</div>
     ${chosen ? `<div class="sub2">${L('Home by', 'Zu Hause um', 'വീട്ടിൽ എത്തുന്നത്')} ${clock(homeAt)}</div>` : ''}${chosen ? goneTxt(chosen, true) : ''}
     ${chain}${lgTxt}${holNote(h.endMs)}
     ${h.error || !chosen ? opts : ''}<div class="btns">${moreBtn('home')}</div>
@@ -1841,6 +1848,70 @@ const OT_COL = ['#2563eb', '#7c3aed', '#475569', '#0e7490'], S_COL = [S3_COL, '#
 const palette = o => /^S/.test(o.leg.line.name || '') ? S_COL : OT_COL;
 const otCol = {}; let others = [];
 const nid = (line, id) => line && line.fahrtNr ? `${line.name}|${line.fahrtNr}` : id;
+/* ----- changing trains in Erkner: my own walking times decide what I can catch ----- */
+const chgMin = k => Math.max(1, (cfg.chg || 5) - ({walk: 0, fast: 1, run: 2})[k]); // normal walk, fast walk, run
+// how to go from one train to the next; both times in ms
+function chgPace(arr, dep) {
+  const g = Math.floor((dep - arr) / 60000 + 0.01), k = g >= chgMin('walk') ? 'walk' : g >= chgMin('fast') ? 'fast' : g >= chgMin('run') ? 'run' : 'no';
+  return {g, k, t: {walk: L('Walk', 'Gehen', 'നടക്കാം'), fast: L('Walk fast', 'Schnell gehen', 'വേഗം നടക്കുക'), run: L('Run', 'Rennen', 'ഓടുക'), no: L('Not enough time', 'Zu knapp', 'സമയം തികയില്ല')}[k]};
+}
+const chgBadge = c => `<span class="badge ${{walk: 'b-ok', fast: 'b-late', run: 'b-bad', no: 'b-bad'}[c.k]}">${c.t}</span>`;
+const isErk = x => !!x && (x.id === FIXED.erk.id || PLACES.erk.m.test(x.name || ''));
+// the change in Erkner inside a planned trip, with live delays
+function chgOf(j) {
+  const l = j.legs.filter(x => !x.walking);
+  for (let i = 1; i < l.length; i++) if (isTrain(l[i].line) && isTrain(l[i - 1].line) && isErk(l[i].origin)) return chgPace(t(l[i - 1].arrival || l[i - 1].plannedArrival), t(l[i].departure || l[i].plannedDeparture));
+  return null;
+}
+const missed = j => { const c = chgOf(j); return !!c && c.k === 'no'; };
+const erkStop = trip => ((trip && trip.stopovers) || []).findIndex(x => isErk(x.stop));
+// which way a train goes on our line
+function wayOf(trip) {
+  const s = (trip && trip.stopovers) || [], k = STN.map(n => s.findIndex(x => x.stop && (x.stop.id === FIXED[n].id || PLACES[n].m.test(x.stop.name || '')))).filter(i => i >= 0);
+  return k.length < 2 ? null : k[0] < k[k.length - 1] ? 'work' : 'home';
+}
+// my train ends (or I get off) in Erkner: when am I there, and where do I go on to?
+function chgItem(item) {
+  if (!item || !item.leg || !isTrain(item.leg.line) || !isErk(item.leg.destination)) return null;
+  const s = (item.trip && item.trip.stopovers) || [], i = erkStop(item.trip), arr = i >= 0 ? arrT(s[i]) : t(item.leg.arrival || item.leg.plannedArrival);
+  const way = wayOf(item.trip) || (sameStop(item.leg.origin, FIXED.fang) ? 'home' : 'work');
+  return isNaN(arr) || arr < Date.now() - 20 * 60000 ? null : {arr, way, key: `${nid(item.leg.line, item.leg.tripId)}|${way}`};
+}
+let chg = {key: null, list: [], ts: 0, arr: 0, busy: false, bad: false};
+async function loadChg(c) {
+  if (c.key !== chg.key) chg = {key: c.key, list: [], ts: 0, arr: 0, busy: false, bad: false};
+  const me = chg;
+  if (me.busy || Date.now() - me.ts < (me.bad ? 15000 : 45000) && Math.abs(me.arr - c.arr) < 60000) return;
+  me.busy = true;
+  try {
+    const {base, v} = await race(order(), async b => {
+      const S = await resolve(b);
+      return getJSON(`${b}/journeys?from=${enc(S.erk.id)}&to=${enc(S[c.way === 'home' ? 'osk' : 'fang'].id)}&departure=${enc(new Date(c.arr).toISOString())}&results=5&transfers=0&stopovers=false&remarks=false&language=${lang}`);
+    });
+    me.list = (v.journeys || []).filter(j => !jCancelled(j) && j.legs.some(l => isTrain(l.line))); me.bad = false; me.arr = c.arr;
+    for (const j of me.list) { const l = jMainLeg(j); if (l.tripId) tripBase[l.tripId] = base; }
+  } catch (e) { me.bad = true; }
+  finally { me.busy = false; me.ts = Date.now(); if (chg === me) { renderStops(selItem()); renderRide(); renderBoard(); } }
+}
+// the trains I can still catch there, soonest first
+const chgNext = c => c && chg.key === c.key ? chg.list.map(j => { const l = jMainLeg(j), dep = t(l.departure || l.plannedDeparture); return {j, l, dep, p: chgPace(c.arr, dep)}; }).filter(x => x.p.k !== 'no' && x.dep > Date.now() - 30000).sort((a, b) => a.dep - b.dep) : [];
+function chgHtml(item) {
+  const c = chgItem(item); if (!c) return '';
+  loadChg(c);
+  const n = chgNext(c).slice(0, 3), to = PLACES[c.way === 'home' ? 'osk' : 'fang'].label;
+  const row = x => { const l = x.l, pf = l.departurePlatform || l.plannedDeparturePlatform;
+    return `<button type="button" class="chg" data-chg="${esc(jKey(x.j))}" style="--c:${productColor(l.line)}"><span class="ln" style="${lnStyle(l.line)}">${esc(l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} → ${esc(to)} <b>${fmt(l.arrival || l.plannedArrival)}</b><small>${pf ? `${L('Platform', 'Gleis', 'പ്ലാറ്റ്ഫോം')} ${esc(pf)} · ` : ''}${L(`${x.p.g} min to change`, `${x.p.g} Min. zum Umsteigen`, `മാറിക്കയറാൻ ${x.p.g} മിനിറ്റ്`)}</small></span>${chgBadge(x.p)}</button>`; };
+  const when = k => clock(c.arr + chgMin(k) * 60000);
+  return `<div class="chgbox"><h3>${L('Change in Erkner', 'Umstieg in Erkner', 'Erkner-ൽ മാറിക്കയറുക')}</h3><p>${L(`You arrive ${clock(c.arr)}. On the next platform by ${when('walk')} walking, ${when('fast')} walking fast, ${when('run')} running.`, `Ankunft ${clock(c.arr)}. Am anderen Gleis um ${when('walk')} normal, ${when('fast')} schnell, ${when('run')} rennend.`, `${clock(c.arr)}-ന് എത്തും. അടുത്ത പ്ലാറ്റ്ഫോമിൽ: നടന്നാൽ ${when('walk')}, വേഗം നടന്നാൽ ${when('fast')}, ഓടിയാൽ ${when('run')}.`)}</p>${n.map(row).join('') || `<p>${chg.bad ? L('The next trains could not be loaded. Trying again.', 'Die nächsten Züge konnten nicht geladen werden. Neuer Versuch läuft.', 'അടുത്ത ട്രെയിനുകൾ ലോഡ് ചെയ്യാനായില്ല. വീണ്ടും ശ്രമിക്കുന്നു.') : chg.ts ? L('No train to change to was found.', 'Kein Anschluss gefunden.', 'മാറിക്കയറാൻ ട്രെയിൻ കണ്ടെത്തിയില്ല.') : L('Loading the next trains…', 'Nächste Züge werden geladen…', 'അടുത്ത ട്രെയിനുകൾ ലോഡ് ചെയ്യുന്നു…')}</p>`}</div>`;
+}
+// a train that has passed Erkner before I can be there is no use to me (unless I can still board it where I start)
+function tooEarly(sel, trip) {
+  const s = (sel && sel.trip && sel.trip.stopovers) || [], i = erkStop(sel && sel.trip), o = s.findIndex(x => sameStop(x.stop, sel && sel.leg && sel.leg.origin)), k = erkStop(trip);
+  if (i < 0 || k < 0 || o > i || isErk(sel.leg.origin) || wayOf(sel.trip) !== wayOf(trip)) return false;
+  const q = trip.stopovers, b = q.findIndex(x => sameStop(x.stop, sel.leg.origin));
+  if (b >= 0 && b < k && depT(q[b]) > Date.now()) return false;
+  return depT(q[k]) < arrT(s[i]) + chgMin('run') * 60000;
+}
 function otherTrains() {
   if (st.stale) return [];
   let js = st.items.map(x => x.j);
@@ -1850,6 +1921,7 @@ function otherTrains() {
     const leg = jMainLeg(j), id = leg && leg.tripId, trip = id && tripCache[id] && tripCache[id].v;
     if (!trip || used.has(nid(leg.line, id)) || !isTrain(leg.line) || leg.cancelled || t(leg.arrival || leg.plannedArrival) < Date.now()) continue;
     used.add(nid(leg.line, id));
+    if (tooEarly(sel, trip)) continue;
     const p = position(trip.stopovers || []);
     if (!p || p.kind === 'before' || p.kind === 'done') continue; // only trains that are running now
     out.push({j, leg, trip, key: jKey(j)});
@@ -1858,7 +1930,7 @@ function otherTrains() {
   let extra = 0;
   for (const x of board.rows.filter(boardKind).sort((a, b) => /^S/.test(a.line.name) - /^S/.test(b.line.name))) {
     const trip = tripCache[x.id] && tripCache[x.id].v;
-    if (!trip || used.has(nid(x.line, x.id)) || x.cancelled) continue;
+    if (!trip || used.has(nid(x.line, x.id)) || x.cancelled || tooEarly(sel, trip)) continue;
     const p = position(trip.stopovers || []), j = rowJourney(x), leg = j && j.legs[0];
     if (!leg || !p || p.kind === 'before' || p.kind === 'done') continue;
     if (Date.now() < t(leg.departure || leg.plannedDeparture) - 2 * 60000 || Date.now() > jArr(j)) continue; // only between Ostkreuz and Fangschleuse
@@ -2030,10 +2102,10 @@ function renderStops(item) {
   const row = k => { const x = k.x, passed = depT(x) <= Date.now() && !(p && p.kind === 'at' && p.i === k.i); const tag = k.i === o ? L('get on', 'Einstieg', 'കയറുക') : k.i === z ? L('get off', 'Ausstieg', 'ഇറങ്ങുക') : '';
     return `<li class="${k.end ? 'end' : ''} ${passed ? 'past' : ''}"><button type="button" data-sll="${k.ll.join(',')}"><span class="no">${k.n}</span><span>${esc(x.stop.name)}${tag ? ` · ${tag}` : ''}${x.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}</span><span class="tm">${fmt(x.plannedArrival || x.plannedDeparture)}${late(x.arrivalDelay ?? x.departureDelay)}${passed || x.cancelled ? '' : `<small>${inTxt(isNaN(arrT(x)) ? depT(x) : arrT(x))}</small>`}</span></button></li>`; };
   box.style.setProperty('--c', col); box.style.setProperty('--ci', inkOn(col));
-  box.innerHTML = `<h3>${esc(item.leg.line.name)} ${esc(item.leg.line.fahrtNr || '')} → ${esc(destOf(item.leg, item.trip))}</h3><ol>${after < 0 ? now : ''}${list.map(k => row(k) + (k.i === after ? now : '')).join('')}</ol>`;
+  box.innerHTML = `<h3>${esc(item.leg.line.name)} ${esc(item.leg.line.fahrtNr || '')} → ${esc(destOf(item.leg, item.trip))}</h3><ol>${after < 0 ? now : ''}${list.map(k => row(k) + (k.i === after ? now : '')).join('')}</ol>${chgHtml(item)}`;
   box.hidden = false;
 }
-$('stopline').addEventListener('click', e => { const b = e.target.closest('[data-sll]'); if (b && map) { st.userMoved = true; st.follow = false; map.setView(b.dataset.sll.split(',').map(Number), Math.max(map.getZoom(), 13), {animate: true}); if (!riding()) showMap(); } });
+$('stopline').addEventListener('click', e => { const g = e.target.closest('[data-chg]'); if (g) { pickChg(g.dataset.chg); return; } const b = e.target.closest('[data-sll]'); if (b && map) { st.userMoved = true; st.follow = false; map.setView(b.dataset.sll.split(',').map(Number), Math.max(map.getZoom(), 13), {animate: true}); if (!riding()) showMap(); } });
 const arrowSvg = p => `<span class="ar"><svg viewBox="0 0 20 20" width="16" height="16" style="transform:rotate(${heading(p).toFixed(0)}deg)"><path d="M2 8h8V4l8 6-8 6v-4H2z" fill="#fff"/></svg></span>`;
 // "Left Erkner 00:34 · at Ostkreuz 01:03 (in 18 min)": a time that is over always says so
 function otherTimes(l) {
@@ -2058,6 +2130,12 @@ function drawOthers(quick) {
   }
   if (quick === true) return; // only the map moved, the list stays
   $('others').innerHTML = all.filter(o => !o.sel).map(o => `<button type="button" data-ot="${esc(o.key)}" style="--c:${o.col}">${arrowSvg(o.p)}<span><b>${esc(o.no)}</b> ${esc(o.to)}<small>${esc(trainStatus(o).text)}</small><small>${otherTimes(o.leg)}</small></span></button>`).join('');
+}
+async function pickChg(key) {
+  const x = chg.list.find(j => jKey(j) === key); if (!x) return;
+  if (riding()) { openRide(x); return; }
+  st.picked = x; st.sel = key; st.manualSel = true; st.userMoved = false; st.fitted = key; render(); drawSelected(true); showMap();
+  const l = jMainLeg(x); if (l.tripId) { await loadTrip(st.base || BASES[0], l.tripId); if (st.sel === key) drawSelected(true); }
 }
 function pickOther(key) { const row = board.rows.find(x => rowKey(x) === key); if (row) st.picked = rowJourney(row); st.sel = key; st.manualSel = true; st.fitted = key; render(); drawSelected(false); }
 $('others').addEventListener('click', e => { const b = e.target.closest('[data-ot]'); if (b) pickOther(b.dataset.ot); });
@@ -2217,7 +2295,7 @@ function renderBoard() {
     let act = '';
     if (on && !x.cancelled) {
       const bus = x.dir === 'work' && x.at.fang ? busAfter(at(x.at.fang)) : null;
-      const line = x.dir !== 'work' ? '' : !x.at.fang ? L('Ends in Erkner. Change there for Fangschleuse.', 'Endet in Erkner. Dort nach Fangschleuse umsteigen.', 'Erkner-ൽ അവസാനിക്കും. Fangschleuse-ലേക്ക് അവിടെ മാറിക്കയറുക.') : bus ? `Tesla ${esc(bus.line)} <b>${clock(bus.dep)}</b> → ${esc(myStop)} <b>${clock(bus.arr)}</b>` : L('No Tesla bus saved after this train.', 'Kein Tesla-Bus nach diesem Zug gespeichert.', 'ഈ ട്രെയിനിന് ശേഷം Tesla ബസ് സേവ് ചെയ്തിട്ടില്ല.');
+      const cn = chgNext(chgItem(selItem()))[0], line = cn ? `${L('Change in Erkner', 'Umstieg in Erkner', 'Erkner-ൽ മാറിക്കയറുക')}: ${esc(cn.l.line.name)} <b>${fmt(cn.l.departure || cn.l.plannedDeparture)}</b> → ${PLACES[x.dir === 'work' ? 'fang' : 'osk'].label} <b>${fmt(cn.l.arrival || cn.l.plannedArrival)}</b> · ${cn.p.t}` : x.dir !== 'work' ? '' : !x.at.fang ? L('Ends in Erkner. Change there for Fangschleuse.', 'Endet in Erkner. Dort nach Fangschleuse umsteigen.', 'Erkner-ൽ അവസാനിക്കും. Fangschleuse-ലേക്ക് അവിടെ മാറിക്കയറുക.') : bus ? `Tesla ${esc(bus.line)} <b>${clock(bus.dep)}</b> → ${esc(myStop)} <b>${clock(bus.arr)}</b>` : L('No Tesla bus saved after this train.', 'Kein Tesla-Bus nach diesem Zug gespeichert.', 'ഈ ട്രെയിനിന് ശേഷം Tesla ബസ് സേവ് ചെയ്തിട്ടില്ല.');
       act = `<div class="act">${line}<div class="btns"><button type="button" data-bmap>${L('Show on map', 'Auf Karte zeigen', 'മാപ്പിൽ കാണിക്കുക')}</button><button type="button" data-bwake class="${wake && wake.key === key ? 'on' : ''}">${L("I'm on this train · wake me", 'Bin im Zug · wecken', 'ഞാൻ ഈ ട്രെയിനിലാണ് · ഉണർത്തുക')}</button></div></div>`;
     }
     return `<div class="bd${on ? ' on' : ''}${x.cancelled ? ' x' : ''}" style="--c:${productColor(x.line)}"><button type="button" data-row="${esc(key)}" aria-pressed="${on}"><span class="hd"><span class="ln" style="${lnStyle(x.line)}">${esc(x.line.name)}</span><span class="to">${esc(x.line.fahrtNr || '')} → ${esc(x.to)}</span>${bad}</span><span class="st">${cells}</span>${tr && !x.cancelled ? `<span class="wh">${esc(trainStatus({trip: tr, leg: l}).text)}</span>` : ''}</button>${act}</div>`;
@@ -2253,12 +2331,13 @@ function reach(j, rev = st.reversed) {
   return b.dep >= Date.now() - 60000;
 }
 function goneTxt(j, rev = st.reversed) {
+  if (!jCancelled(j) && missed(j)) return `<span class="gonebus">${L(`Change in Erkner too short: ${Math.max(0, chgOf(j).g)} min`, `Umstieg in Erkner zu knapp: ${Math.max(0, chgOf(j).g)} Min.`, `Erkner-ൽ മാറിക്കയറാൻ സമയം തികയില്ല: ${Math.max(0, chgOf(j).g)} മിനിറ്റ്`)}</span>`;
   if (jCancelled(j) || jDep(j) < Date.now() || reach(j, rev) !== false) return '';
   const b = rev && busHomeBy(jDep(j) - WALK_MIN * 60000);
   return `<span class="gonebus">${rev ? L(`Its Tesla bus left at ${clock(b.dep)}`, `Der Tesla-Bus dazu ist um ${clock(b.dep)} abgefahren`, `ഇതിനുള്ള Tesla ബസ് ${clock(b.dep)}-ന് പോയി`) : L('Too late to walk there from home', 'Von zu Hause nicht mehr zu schaffen', 'വീട്ടിൽ നിന്ന് ഇനി എത്താനാവില്ല')}</span>`;
 }
 function fastestKey(all) {
-  const ok = all.filter(j => reach(j) !== false), list = ok.length ? ok : all;
+  const ok = all.filter(j => reach(j) !== false && !missed(j)), list = ok.length ? ok : all;
   let best = null, bt = Infinity, bd = 0;
   for (const j of list) { if (jCancelled(j) || jDep(j) < Date.now() - 60000) continue; const f = finalArr(j); if (f < bt || (f === bt && jDep(j) > bd)) { bt = f; bd = jDep(j); best = jKey(j); } }
   return best;
@@ -2458,6 +2537,7 @@ function setNames(S) {
 
 /* ================= public buses at Tesla Süd: another way in and out ================= */
 cfg.sudWalk = +store.get('tc-sudwalk', '15');
+cfg.chg = +store.get('tc-chg', '5') || 5; // normal walk; 1 less walking fast, 2 less running
 const sudWay = () => (st.reversed || homeFirst() ? 'home' : 'work') + '|' + st.mode;
 async function loadSud(base, S) {
   if (!isLocal(base) || st.when) { st.sud = null; return; }
@@ -2525,8 +2605,9 @@ function renderRide() {
     : done ? `${L("You're at", 'Du bist in', 'നിങ്ങൾ എത്തി:')} ${esc(dest)} <small>${L('Get off here', 'Hier aussteigen', 'ഇവിടെ ഇറങ്ങുക')}</small>`
     : nx === z ? `${L('Next stop: get off at', 'Nächster Halt: aussteigen in', 'അടുത്ത സ്റ്റോപ്പിൽ ഇറങ്ങുക:')} ${esc(dest)} <small>${inTxt(arr)}</small>`
     : nx >= 0 ? `${L('Next', 'Nächster Halt', 'അടുത്തത്')}: ${esc(s[nx].stop.name)} <small>${inTxt(arrT(s[nx]))}</small>` : esc(dest);
-  const legs = j.legs.filter(l => !l.walking), nl = legs[legs.indexOf(leg) + 1], toWork = sameStop(s[z].stop, FIXED.fang), bus = toWork && !nl ? busAfter(arr) : null;
-  const then = nl ? `${L('Then', 'Dann', 'പിന്നെ')} ${esc(nl.line && nl.line.name)} <b>${fmt(nl.departure || nl.plannedDeparture)}</b> ${L('from', 'ab')} ${esc(nl.origin && nl.origin.name)}`
+  const legs = j.legs.filter(l => !l.walking), nl = legs[legs.indexOf(leg) + 1], cn = chgNext(chgItem(it))[0], toWork = sameStop(s[z].stop, FIXED.fang), bus = toWork && !nl ? busAfter(arr) : null;
+  const then = nl ? `${L('Then', 'Dann', 'പിന്നെ')} ${esc(nl.line && nl.line.name)} <b>${fmt(nl.departure || nl.plannedDeparture)}</b> ${L('from', 'ab')} ${esc(nl.origin && nl.origin.name)}${chgOf(j) ? ` · ${chgOf(j).t}` : ''}`
+    : cn ? `${L('Then', 'Dann', 'പിന്നെ')} ${esc(cn.l.line.name)} <b>${fmt(cn.l.departure || cn.l.plannedDeparture)}</b> ${L('from', 'ab')} Erkner · ${cn.p.t}`
     : bus && bus.dep - arr < 2 * 3600000 ? `${L('Then', 'Dann', 'പിന്നെ')} Tesla ${esc(bus.line)} <b>${clock(bus.dep)}</b> → ${esc(myStop)} <b>${clock(bus.arr)}</b>`
     : !toWork && extraWalk() && sameStop(s[z].stop, FIXED.osk) ? `${L('Home', 'Zuhause', 'വീട്ടിൽ')} <b>~${clock(arr + extraWalk() * 60000)}</b>` : '';
   const on = wake && wake.key === st.ride.key, f = Math.min(100, Math.max(0, (now - dep) / (arr - dep) * 100));
@@ -2682,6 +2763,7 @@ function fillSettings() {
   T('lPush', 'Alerts when the app is closed', 'Alarme bei geschlossener App', 'ആപ്പ് അടച്ചിരിക്കുമ്പോഴും അലേർട്ട്');
   T('lPushHelp', 'Leave 10 min / leave now, train cancelled or late, and the Tesla bus home. The text is encrypted; your server only sees the time and train number.', 'In 10 Min. / jetzt losgehen, Zug fällt aus oder verspätet, Tesla-Bus nach Hause. Der Text ist verschlüsselt; dein Server sieht nur Uhrzeit und Zugnummer.', 'പുറപ്പെടാൻ 10 മിനിറ്റ് / ഇപ്പോൾ, ട്രെയിൻ റദ്ദാക്കി അല്ലെങ്കിൽ വൈകുന്നു, വീട്ടിലേക്കുള്ള Tesla ബസ്. സന്ദേശം എൻക്രിപ്റ്റ് ചെയ്തതാണ്.');
   T('pushTest', 'Test in 1 minute', 'Test in 1 Minute', '1 മിനിറ്റിൽ ടെസ്റ്റ്'); pushInfo();
+  $('chgWalk').value = cfg.chg; T('lChg', 'Change trains in Erkner, normal walk (min)', 'Umstieg in Erkner, normal gehen (Min.)', 'Erkner-ൽ മാറിക്കയറാൻ, സാധാരണ നടത്തം (മിനിറ്റ്)');
   $('sudWalk').value = cfg.sudWalk; T('lSud', 'From my stop to the bus stop Tesla Süd (min)', 'Von meiner Haltestelle bis Tesla Süd (Min.)', 'എന്റെ സ്റ്റോപ്പിൽ നിന്ന് Tesla Süd വരെ (മിനിറ്റ്)');
   T('lOff', 'Days off and holidays', 'Freie Tage und Urlaub', 'അവധി ദിവസങ്ങൾ'); T('offAdd', 'Add days off', 'Freie Tage eintragen', 'അവധി ചേർക്കുക');
   T('lOffHelp', 'For one day, fill in only the first date. No plan and no alerts on these days.', 'Für einen Tag nur das erste Datum ausfüllen. An diesen Tagen gibt es keinen Plan und keine Alarme.', 'ഒരു ദിവസത്തിന് ആദ്യ തീയതി മാത്രം നൽകുക. ഈ ദിവസങ്ങളിൽ പ്ലാനും അലേർട്ടും ഇല്ല.');
@@ -2736,6 +2818,7 @@ $('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc
 $('homeWalk').addEventListener('change', e => { cfg.homeWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-homewalk', String(cfg.homeWalk)); });
 $('shift').addEventListener('change', e => { cfg.shift = e.target.value || ''; store.set('tc-shift', cfg.shift || null); });
 $('shiftEnd').addEventListener('change', e => { cfg.shiftEnd = e.target.value || ''; store.set('tc-shiftend', cfg.shiftEnd || null); });
+$('chgWalk').addEventListener('change', e => { cfg.chg = Math.max(3, Math.min(20, +e.target.value || 5)); e.target.value = cfg.chg; store.set('tc-chg', String(cfg.chg)); render(); drawSelected(false); });
 $('sudWalk').addEventListener('change', e => { cfg.sudWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-sudwalk', String(cfg.sudWalk)); });
 $('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-early', String(cfg.early)); });
 $('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });

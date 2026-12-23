@@ -524,7 +524,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-t]')) { const v = TXT[el.dataset.t]; if (v) el.textContent = v[LI()] ?? v[0]; }
   if (st.fromMe) $('meBtn').textContent = L('Plan from home instead', 'Stattdessen ab zu Hause');
-  $('mapNote').textContent = window.L ? L('Arrow = direction · green = S3', 'Pfeil = Richtung · grün = S3', 'അമ്പ് = ദിശ · പച്ച = S3') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
+  $('mapNote').textContent = window.L ? L('Red = RE1 · green = S3', 'Rot = RE1 · grün = S3', 'ചുവപ്പ് = RE1 · പച്ച = S3') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
 }
 
 /* ================= constants & state ================= */
@@ -781,23 +781,77 @@ function position(stopsArr) {
 }
 
 // place on the line between two stops at time `at`, from the (live) stop times
+/* real track of the RE1 (Magdeburg – Frankfurt (Oder) – Eisenhüttenstadt) and the S3 (Spandau – Erkner).
+   Source: VBB open data (GTFS shapes, npm package vbb-shapes), thinned to about 5 m accuracy. */
+const TRACK_ENC = {RE1: "ktd}Hg_~eAuf@{IkDs@iDuA_KyI_DuB}^}[aEuGkOe^mQyh@cBeH{@{IG}Gl@cLnA}IrF_Sx_@mkAxBgI~AoHtAmJl@sIRgLQiMiBcTa^sdCmBeKsAeFiEyK_F}ITm@Ob@iNuPq`GyfG{oAwoAq_@yf@aYkVg\\i`@}@BqT{MeYyRwpEycDkHmKsDmJ}L}W}]iiAixJqvYe_L{y\\wG{_@{Cy`@bAgu@xAec@~Aev@K]L@FsBfGu_CxFsbCbLunEdMwpE|XkxFf~@afQ`BkQlHk\\zKaXfHgKvB}Ec@tB|IsKnk@em@dEwF|E}JnEqL|B}HvBuJbB{KdAmKn@kJXqLIwOo@eQkAaNuCqQuuE{xQaNwl@kFkSuB}EgPut@cEcXmB}PaBkTuq@ymTKeQd@oYhPivCtJu`B~A_a@HgKG{Ow@{XyHu`B{A_XkIilBcK_wBk@sPSgIOwXJyP|@}]jc@aqHfBkWtB{QrDwRdEyPjv@_oCvRqs@pDiRf@_JXeL{@irAY_Mu@_Pgd@cqFo@yJi@mSVgRlA_Z|Cs]nAaHfBaH~Qce@xDoL|CwRf@iFp@cN?eNiCidB@ud@tA_f@vBac@x@qXf@wWI?\\_Zt@w[?eGtA}d@AaG_Byf@cT{oFsBy\\u@sGsBgJiIaS_E_H{EsGacAeiAcDsEuCaGaDsKgEgXcCgL_HuUmRcg@kLsWVN_MwYmHmUuE_LcCkEmDqD{C_Bu[gGkE}AeGqD_EkDknFimHiF_JoJeTwDoGgKyLcRqMkLwJyFcImByDoF}M}CcGcCqDmMyMkHuG}JqNkEsHcCqJgC}PaC}\\g^}mB{Gag@aAmRKwJ~Cc~A?mG_AaJgCuH}FeHcPgLsb@iQoReTkCkEkAcDs@mDi@gFEwBtBax@GgFu@cIqBsHwUik@sCeL]iCW_F_CvAxBgCQsKDkDb@qEt@gDfCkFbI{I`BqDf@{B`@oCNsCCgJJeCVyBdCwLJw@IyAj@aDTFZ}DAaLa@iM]eDo@wCiGkPm@mDSmDOgNS_DsCuPQaCGqE\\oEpCkK|DeI@e@rM{SpI}DvCcDhHyEhDgGjGeX~BeHdFur@z@sFfLa]xBkJnE_W~AkPbEe\\fA_QbCgW|A}ShBoQ~De\\iA`@hB_FrAoPfBuPzAqLrAmHnJq^lH_T|IiZhx@c`C`EcNzmA{qDzHoVfq@kpBtKkZrD}MnEuTpBwQt@sQ|C}yC~AgqB|@qt@z@k`@~Bsj@jb@u|IlBwUtCgQhCqK|CcJrEaKzEaIlIsJdEcDlOuJdIyH~FeIpCkFxCsHnBqGpBuIhCeQdEws@`BcPdAcG~AqG`CiHjBiEtDkGpEoFhoAseAjFsFrD_FfGyK~C_IpC{IpDsPzB_Qz@aM^{KhGe|DjQkfNf@sh@fAei@hBk\\xCa\\lCaTxxEgd[~@}InG_b@lFsa@~BgY~@{Qv@uWvcAwv^pCk`At@qQpCk`@hDeZl{@i{Gld@clDbC{RhAmN\\iLBuIw@uYLvE}c@qrJHAq@_V@{Nb@cQ|OknDz@sbA[yLeAeMcB_LcHa[oAsHeBqOk@}LQoUbBkaDeD{~B_Bs`@EoEd@wQdD_SrA_K`DkIvEuGEMlJ_LpB}ApAe@|BKbR_DxLYh]r@``@|BlHg@tHyBpGwDdYcShFgEjCsCbCeDlDmGxMo\\nEiJxF}H`GkFzGoD`j@qR`zAms@|JwC|G_@vEP`Fz@|EdBxrA|x@zErBlJfCdKpA~WQfJwAnI_DlHsErFqE|zFq}FnJaLn`@_a@pRwQl`EqbE~FiElFyClFwB|I{BrJcAhFEdW|B", S3: "ius_IaspoAxAeNzHg`@pByNhD_f@nBy]pAoHf@_BtBaEpCmCnDiApAEbFhA`\\dPtFTvZqA~B_@lEuBzC}C|McW`@q@e@zAl@eA~CiH|AsHl@mGEeIkOmmBhA{XjCcGlJsKnFeO_@LjEeNvBiE~B{C|BgBpCsAdU_HxC_CfByB`C_FpBmI_@eBbCsPB{BQwDuO}v@_Heb@iCeb@cKez@cC_XhAs`AhBsq@cAcK{AkF_H}JyAf@qQqNsMoFyEwAsAcAaFyBeR{SkBcCsAuCeB{Go@uHPeTd@qIz@eYIsHa@oEaAkF_AsC{Na^mEqIkBwE}B{KWwDd@_Aw@{Or@aH|D{K`JaJ~B{Fz@qFGuO~Ec\\a@hClA{Na@kRk@}Fm@cCcG{Ou@eEq@eWkDiVEyCXcFv@mEhDcKvB_E`AsCxIeNnCeCdGyBvCcD|FgDdCqDtMwe@j@cGJmHlCoe@tCiLbJgWzEwTtE{a@jCsRzJweArCec@hLe}@zL}d@nJo[dOqk@fK{SlGia@zByI~IsWnU}a@~Xey@dFaNhHeUzIkVpl@ufBxDmLIKz_@ogAnL_^xCqK`EwSlAmIn@mH`A}_@a@{b@Vc^ZyJfBeYjCkmDnA_u@rBuh@rIifB~OymDtBo\\fEe|@p@{I|AiL`DoNzGeStFaLdGqIxDcEtEuD|NsJzCgCvCgDB\\C]tHgJnCgFlBaF~DsNzCoPfBsSvDis@^kDbBqJfDiLzC_HvA_CtG_HjHwD"};
+const TRACKS = {};
+function track(line) {
+  const k = /^S/.test((line && line.name) || '') ? 'S3' : 'RE1';
+  if (TRACKS[k]) return TRACKS[k];
+  const e = TRACK_ENC[k], p = []; let i = 0, y = 0, x = 0;
+  const num = () => { let r = 0, sh = 0, c; do { c = e.charCodeAt(i++) - 63; r |= (c & 31) << sh; sh += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < e.length) { y += num(); x += num(); p.push([y / 1e5, x / 1e5]); }
+  const d = [0]; for (let n = 1; n < p.length; n++) d.push(d[n - 1] + metres(p[n - 1], p[n]));
+  return TRACKS[k] = {p, d, memo: {}};
+}
+const metres = (a, b) => Math.hypot((b[0] - a[0]) * 111200, (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
+// how far along the track (in metres) a place is; null when it is not on this track
+function along(tr, ll) {
+  const key = ll[0].toFixed(5) + ',' + ll[1].toFixed(5); if (key in tr.memo) return tr.memo[key];
+  const k = Math.cos(ll[0] * Math.PI / 180); let best = Infinity, m = 0;
+  for (let i = 1; i < tr.p.length; i++) {
+    const a = tr.p[i - 1], b = tr.p[i], dx = (b[1] - a[1]) * k, dy = b[0] - a[0], len = dx * dx + dy * dy;
+    const f = len ? Math.min(1, Math.max(0, ((ll[1] - a[1]) * k * dx + (ll[0] - a[0]) * dy) / len)) : 0;
+    const q = Math.hypot((ll[1] - a[1]) * k - f * dx, ll[0] - a[0] - f * dy) * 111200;
+    if (q < best) { best = q; m = tr.d[i - 1] + f * (tr.d[i] - tr.d[i - 1]); }
+  }
+  if (Object.keys(tr.memo).length > 3000) tr.memo = {};
+  return tr.memo[key] = best < 450 ? m : null;
+}
+function atMetre(tr, m) {
+  const {p, d} = tr; let lo = 0, hi = d.length - 1;
+  if (m <= 0) return p[0]; if (m >= d[hi]) return p[hi];
+  while (hi - lo > 1) { const c = (lo + hi) >> 1; if (d[c] <= m) lo = c; else hi = c; }
+  const f = (m - d[lo]) / (d[hi] - d[lo] || 1);
+  return [p[lo][0] + (p[hi][0] - p[lo][0]) * f, p[lo][1] + (p[hi][1] - p[lo][1]) * f];
+}
+// the track between places, following every curve; a straight line only where the train runs off the known track
+function trackPath(line, pts) {
+  const tr = track(line), out = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (!i) { const m0 = along(tr, pts[0]); out.push(m0 == null ? pts[0] : atMetre(tr, m0)); continue; }
+    const a = along(tr, pts[i - 1]), b = along(tr, pts[i]);
+    if (a == null || b == null) { out.push(pts[i]); continue; }
+    const mid = []; for (let n = 0; n < tr.p.length; n++) if (tr.d[n] > Math.min(a, b) && tr.d[n] < Math.max(a, b)) mid.push(tr.p[n]);
+    out.push(...(b < a ? mid.reverse() : mid), atMetre(tr, b));
+  }
+  return out;
+}
+// pose at metre m, looking towards metre `to`
+const poseAt = (tr, m, to, moving) => { const w = to < m ? -1 : 1; return {ll: atMetre(tr, m), prev: atMetre(tr, m - 60 * w), next: atMetre(tr, m + 60 * w), moving, m, w}; };
 function lineLatLng(trip, at) {
   const s = (trip.stopovers || []).filter(x => !x.cancelled && x.stop && x.stop.location);
   if (!s.length) return null;
-  const ll = x => [x.stop.location.latitude, x.stop.location.longitude];
+  const ll = x => [x.stop.location.latitude, x.stop.location.longitude], tr = track(trip.line);
   let i = -1; s.forEach((x, k) => { if (depT(x) <= at) i = k; });
-  if (i < 0) return {ll: ll(s[0]), next: s[1] ? ll(s[1]) : null, moving: false};
-  if (i >= s.length - 1) return {ll: ll(s[s.length - 1]), next: null, prev: s[i - 1] ? ll(s[i - 1]) : null, moving: false};
+  const still = (k, n, back) => { const a = along(tr, ll(s[k])), b = s[n] ? along(tr, ll(s[n])) : null; return a != null && b != null ? poseAt(tr, a, back ? 2 * a - b : b, false) : null; };
+  if (i < 0) return still(0, 1) || {ll: ll(s[0]), next: s[1] ? ll(s[1]) : null, moving: false};
+  if (i >= s.length - 1) return still(s.length - 1, s.length - 2, true) || {ll: ll(s[s.length - 1]), next: null, prev: s[i - 1] ? ll(s[i - 1]) : null, moving: false};
   const a = ll(s[i]), b = ll(s[i + 1]), t0 = depT(s[i]), t1 = arrT(s[i + 1]);
   const f = t1 > t0 ? Math.min(1, Math.max(0, (at - t0) / (t1 - t0))) : 1;
+  const ma = along(tr, a), mb = along(tr, b);
+  if (ma != null && mb != null) return poseAt(tr, ma + (mb - ma) * f, mb === ma ? mb + 1 : ma + (mb - ma) * 2, f < 1);
   return {ll: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], prev: a, next: b, moving: f < 1};
 }
+// where the train is: the live position when the feed gives one, else worked out from its live times; always on the rails
 function trainPose(trip) {
   if (!trip) return null;
   const now = lineLatLng(trip, Date.now()), cl = trip.currentLocation;
   if (!cl || !cl.latitude) return now;
-  const then = trip.seenAt && now ? lineLatLng(trip, trip.seenAt) : null;
-  const d = then && Date.now() - trip.seenAt < 180000 ? [now.ll[0] - then.ll[0], now.ll[1] - then.ll[1]] : [0, 0];
+  const then = trip.seenAt && now ? lineLatLng(trip, trip.seenAt) : null, fresh = then && Date.now() - trip.seenAt < 180000;
+  const tr = track(trip.line), m = along(tr, [cl.latitude, cl.longitude]);
+  if (m != null && now && now.m != null) return poseAt(tr, m + (fresh && then.m != null ? now.m - then.m : 0), m + 1e6 * now.w, now.moving);
+  const d = fresh ? [now.ll[0] - then.ll[0], now.ll[1] - then.ll[1]] : [0, 0];
   return {ll: [cl.latitude + d[0], cl.longitude + d[1]], prev: now && now.prev, next: now && now.next, moving: !!(now && now.moving)};
 }
 function trainLatLng(trip) { const x = trainPose(trip); return x ? x.ll : null; }
@@ -1577,18 +1631,20 @@ async function shareTrip(j) {
 }
 
 /* ================= map ================= */
-let map = null, L_other = null, L_stn = null, L_route = null, L_keys = null, trainM = null, meM = null;
+let map = null, L_other = null, L_stn = null, L_base = null, L_route = null, L_keys = null, trainM = null, meM = null;
 function initMap() {
   if (!window.L) return;
-  map = window.L.map('map', {zoomControl: true, attributionControl: true, preferCanvas: true, zoomSnap: 0.5}).setView([52.45, 13.66], 11);
+  map = window.L.map('map', {zoomControl: false, attributionControl: true, preferCanvas: true, zoomSnap: 0.5}).setView([52.45, 13.66], 11);
+  if (window.L.control && window.L.control.zoom) window.L.control.zoom({position: 'topright'}).addTo(map);
   window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', updateWhenIdle: true, keepBuffer: 3
+    maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, VBB', updateWhenIdle: true, keepBuffer: 3
   }).addTo(map);
   // once the person pans or zooms, the map stays where they put it until they tap Center
   const mine = () => { st.userMoved = true; };
   for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('map').addEventListener(ev, mine, {passive: true});
   const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
   map.on('zoomend', near); map.on('moveend', drawOthers); near();
+  L_base = window.L.layerGroup().addTo(map); drawBase();
   L_route = window.L.layerGroup().addTo(map);
   L_keys = window.L.layerGroup().addTo(map);
   L_other = window.L.layerGroup().addTo(map);
@@ -1596,6 +1652,15 @@ function initMap() {
 }
 const LL = () => window.L;
 
+// the railway itself is always on the map, whichever train is chosen: S3 green, RE1 red
+function drawBase() {
+  const {osk, erk, fang} = FIXED, ll = o => [o.lat, o.lon];
+  const re = trackPath({name: 'RE1'}, [ll(osk), ll(fang)]), s3 = trackPath({name: 'S3'}, [ll(osk), ll(erk)]);
+  LL().polyline(re, {color: '#fff', weight: 9, opacity: .8}).addTo(L_base);
+  LL().polyline(s3, {color: '#fff', weight: 9, opacity: .8}).addTo(L_base);
+  LL().polyline(s3, {color: '#008d4f', weight: 6, opacity: .9}).addTo(L_base);
+  LL().polyline(re, {color: '#e6261f', weight: 3, opacity: .95}).addTo(L_base);
+}
 function drawKeys(S) {
   if (!map) return;
   L_keys.clearLayers();
@@ -1640,15 +1705,16 @@ const homeFirst = () => st.mode === 'shift' && (st.reversed || currentShift()) &
 const OT_COL = ['#2563eb', '#7c3aed', '#b45309', '#0e7490'], S_COL = ['#008d4f', '#4d7c0f', '#065f46', '#15803d'];
 const palette = o => /^S/.test(o.leg.line.name || '') ? S_COL : OT_COL;
 const otCol = {}; let others = [];
+const nid = (line, id) => line && line.fahrtNr ? `${line.name}|${line.fahrtNr}` : id;
 function otherTrains() {
   if (st.stale) return [];
   let js = st.items.map(x => x.j);
   if (st.mode === 'shift') js = homeFirst() ? st.home.opts : st.plan && st.plan.options && !st.reversed ? [st.plan.j, ...st.plan.options.map(o => o.j)] : js;
-  const sel = selItem(), used = new Set([sel && sel.leg && sel.leg.tripId]), out = [];
+  const sel = selItem(), used = new Set(sel && sel.leg ? [nid(sel.leg.line, sel.leg.tripId)] : []), out = [];
   for (const j of js) {
     const leg = jMainLeg(j), id = leg && leg.tripId, trip = id && tripCache[id] && tripCache[id].v;
-    if (!trip || used.has(id) || !isTrain(leg.line) || leg.cancelled || t(leg.arrival || leg.plannedArrival) < Date.now()) continue;
-    used.add(id);
+    if (!trip || used.has(nid(leg.line, id)) || !isTrain(leg.line) || leg.cancelled || t(leg.arrival || leg.plannedArrival) < Date.now()) continue;
+    used.add(nid(leg.line, id));
     const p = position(trip.stopovers || []);
     if (!p || p.kind === 'before' || p.kind === 'done') continue; // only trains that are running now
     out.push({j, leg, trip, key: jKey(j)});
@@ -1657,11 +1723,11 @@ function otherTrains() {
   let extra = 0;
   for (const x of board.rows.filter(boardKind).sort((a, b) => /^S/.test(a.line.name) - /^S/.test(b.line.name))) {
     const trip = tripCache[x.id] && tripCache[x.id].v;
-    if (!trip || used.has(x.id) || x.cancelled) continue;
+    if (!trip || used.has(nid(x.line, x.id)) || x.cancelled) continue;
     const p = position(trip.stopovers || []), j = rowJourney(x), leg = j && j.legs[0];
     if (!leg || !p || p.kind === 'before' || p.kind === 'done') continue;
     if (Date.now() < t(leg.departure || leg.plannedDeparture) - 2 * 60000 || Date.now() > jArr(j)) continue; // only between Ostkreuz and Fangschleuse
-    used.add(x.id); out.push({j, leg, trip, key: rowKey(x)});
+    used.add(nid(x.line, x.id)); out.push({j, leg, trip, key: rowKey(x)});
     if (++extra === 3) break;
   }
   return out;
@@ -1678,7 +1744,7 @@ function placeLabels(list) {
     for (const k of [h, S.fang]) if (k && k.lat) { const q = pt([k.lat, k.lon]); boxes.push([q.x - 40, q.y - 38, q.x + 40, q.y + 9]); }
     if (S.erk && S.erk.lat && !$('map').classList.contains('far')) { const q = pt([S.erk.lat, S.erk.lon]); boxes.push([q.x - 28, q.y - 34, q.x + 28, q.y + 9]); }
     { const q = pt(FACTORY); boxes.push([q.x - 62, q.y - 12, q.x + 62, q.y + 34]); }
-    boxes.push([0, 0, 48, 80], [0, size.y - 48, size.x, size.y]);
+    boxes.push([size.x - 48, 0, size.x, 80], [0, size.y - 48, size.x, size.y]);
   }
   const lbs = [], lines = [];
   const from = (q, b) => [Math.min(b[2] - 8, Math.max(b[0] + 8, q.x)), Math.min(b[3], Math.max(b[1], q.y))];
@@ -1789,18 +1855,20 @@ function drawSel(fit) {
   L_route.clearLayers();
   if (trainM) { trainM.remove(); trainM = null; }
   const item = selItem();
-  if (item && !item.trip) {
+  if (item && !(item.trip && (item.trip.stopovers || []).length)) {
     const box = $('trainInfo'), l = item.leg;
-    box.innerHTML = `${esc(l && l.line ? l.line.name : '')} ${fmt(l && l.plannedDeparture)} · ${L('the live position shows from about 2 h before it leaves', 'die Live-Position erscheint ca. 2 Std. vor Abfahrt', 'പുറപ്പെടുന്നതിന് ഏകദേശം 2 മണിക്കൂർ മുമ്പ് മുതൽ തത്സമയ സ്ഥാനം കാണിക്കും')}`;
-    box.hidden = false; renderStops(null); return;
+    box.innerHTML = `${esc(l && l.line ? l.line.name : '')} ${fmt(l && l.plannedDeparture)} · ${L('no details from the train server yet', 'noch keine Details vom Zugserver', 'ട്രെയിൻ സെർവറിൽ നിന്ന് ഇതുവരെ വിവരമില്ല')}`;
+    box.hidden = false; renderStops(null);
+    if (fit) map.fitBounds(LL().latLngBounds([[FIXED.osk.lat, FIXED.osk.lon], [FIXED.fang.lat, FIXED.fang.lon], FACTORY]), {paddingTopLeft: [44, 46], paddingBottomRight: [62, 44], animate: false});
+    return;
   }
   if (!item || !item.trip || !item.trip.stopovers) { showTrainInfo(null); return; }
   const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
   const col = productColor(item.leg.line);
   const g = segStops(item), idle = g.p && g.p.kind === 'before';
-  if (pts.length > 1) LL().polyline(pts, {color: col, weight: 3, opacity: .45}).addTo(L_route);
-  if (g.list.length > 1) LL().polyline(g.list.map(o => o.ll), {color: col, weight: 5, opacity: .85}).addTo(L_route);
+  if (pts.length > 1) LL().polyline(trackPath(item.leg.line, pts), {color: col, weight: 3, opacity: .55}).addTo(L_route);
+  if (g.list.length > 1) LL().polyline(trackPath(item.leg.line, g.list.map(o => o.ll)), {color: col, weight: 6, opacity: .95}).addTo(L_route);
   s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
@@ -1814,7 +1882,7 @@ function drawSel(fit) {
     if (ll && g.running) b.extend(ll); // a train that has not started yet must not pull the map to its first station
     for (const o of otherTrains()) { const q = trainLatLng(o.trip); if (q && Math.abs(q[1] - 13.6) < 0.45 && Math.abs(q[0] - 52.45) < 0.2) b.extend(q); }
     if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
-    map.fitBounds(b, {paddingTopLeft: [56, 40], paddingBottomRight: [62, 44], maxZoom: 13, animate: false});
+    map.fitBounds(b, {paddingTopLeft: [44, 46], paddingBottomRight: [62, 44], maxZoom: 13, animate: false});
   }
 }
 
@@ -1896,17 +1964,17 @@ async function loadBoard() {
       if (res.every(x => x.status !== 'fulfilled')) throw res[0].reason;
       return res;
     });
-    const by = new Map(board.rows.filter(x => rowEnd(x) > Date.now() - 60000).map(x => [x.id, x]));
+    const by = new Map(board.rows.filter(x => rowEnd(x) > Date.now() - 60000).map(x => [nid(x.line, x.id), x]));
     v.forEach((res, i) => {
       if (res.status !== 'fulfilled') return;
       for (const d of res.value) {
         if (!d.tripId || !d.line || !/^(RE|RB|S)\s?\d/.test(d.line.name || '')) continue;
         const to = niceName((d.destination && d.destination.name) || d.direction);
-        const x = by.get(d.tripId) || {id: d.tripId, at: {}};
+        const x = by.get(nid(d.line, d.tripId)) || {at: {}}; x.id = d.tripId;
         x.line = d.line; x.to = to; x.cancelled = !!d.cancelled;
         if (!x.dir) x.dir = i === 0 || EAST.test(to) ? 'work' : 'home';
         x.at[STN[i]] = {plan: d.plannedWhen, when: d.when, delay: d.delay, pf: d.platform || d.plannedPlatform, cancelled: d.cancelled};
-        tripBase[d.tripId] = base; by.set(d.tripId, x);
+        tripBase[d.tripId] = base; by.set(nid(d.line, d.tripId), x);
       }
     });
     board.rows = [...by.values()]; board.ts = Date.now(); board.bad = false; renderBoard();
@@ -1914,7 +1982,7 @@ async function loadBoard() {
     const ids = [...boardList().slice(0, 10), ...boardList(boardDir() === 'work' ? 'home' : 'work').slice(0, 3)].filter(x => !x.cancelled).map(x => x.id);
     await Promise.allSettled(ids.map(id => loadTrip(base, id)));
     board.rows.forEach(fillRow);
-    if (st.picked) { const x = board.rows.find(o => o.id === jMainLeg(st.picked).tripId); if (x) { const was = jKey(st.picked), nj = rowJourney(x); if (jKey(nj) === was) { st.picked = nj; updateWake([nj]); } } }
+    if (st.picked) { const x = board.rows.find(o => nid(o.line, o.id) === nid(jMainLeg(st.picked).line, jMainLeg(st.picked).tripId)); if (x) { const was = jKey(st.picked), nj = rowJourney(x); if (jKey(nj) === was) { st.picked = nj; updateWake([nj]); } } }
   } catch (e) { board.bad = true; console.error('board', e); }
   finally { board.busy = false; renderBoard(); try { drawOthers(); } catch (e) { console.error('map', e); } }
 }
@@ -2061,6 +2129,7 @@ async function refresh(auto) {
     if (st.picked && jKey(st.picked) === st.sel) add(jMainLeg(st.picked), 0, 1);
     if (st.plan && st.plan.j) for (const j of [st.plan.j, ...(st.plan.options || []).map(o => o.j)]) add(jMainLeg(j), jDep(j), 3);
     if (st.home && st.home.opts) for (const j of st.home.opts) add(jMainLeg(j), jDep(j), 2);
+    const si = selItem(); if (si) add(si.leg, 0, 1); // the chosen train always, however late it leaves
     let n = 0;
     await Promise.allSettled([...want].map(id => loadTrip(base, id).finally(() => up(70 + Math.round(++n / want.size * 25)))));
     if (!mineRun()) return;

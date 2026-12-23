@@ -265,6 +265,25 @@ details.box>.in{padding:0 16px 14px}
 .leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
 .leaflet-tooltip.shut{background:#111827;color:#fff;border-color:#111827}
 #map.far .leaflet-tooltip.near{display:none}
+#map .ot .ld{z-index:0}
+.sn{position:relative;width:0;height:0}
+.sn i{position:absolute;left:-10px;top:-10px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid var(--c);color:#111418;font:800 11px/16px Figtree,system-ui,sans-serif;text-align:center}
+.sn i.end{background:#111418;color:#fff;border-color:#fff;box-shadow:0 0 0 1px #111418}
+.sn i.dot{left:-5px;top:-5px;width:10px;height:10px}
+.sn b{position:absolute;height:16px;background:rgba(255,255,255,.92);color:#111418;font:700 11px/16px Figtree,system-ui,sans-serif;padding:0 5px;border-radius:5px;white-space:nowrap;box-sizing:border-box;text-align:center}
+#stopline{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:8px}
+#stopline h3{margin:0 0 6px;font-size:15px}
+#stopline ol{list-style:none;margin:0;padding:0}
+#stopline li button{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:40px;padding:3px 0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left}
+#stopline .no{width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:2px solid var(--c);font-weight:800;font-size:12px;line-height:20px;text-align:center}
+#stopline .end .no{background:var(--ink);color:var(--surf);border-color:var(--ink)}
+#stopline .end{font-weight:800}
+#stopline .past{opacity:.5}
+#stopline .tm{text-align:right;font-variant-numeric:tabular-nums}
+#stopline .tm small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+#stopline .nowrow{background:var(--c);color:#fff;border-radius:10px;padding:8px 10px;margin:3px 0;font-weight:800;font-size:14px}
+#stopline .nowrow small{display:block;font-weight:600}
+#stopline .trk{height:4px;border-radius:4px;background:rgba(255,255,255,.35);margin-top:6px;overflow:hidden}#stopline .trk i{display:block;height:100%;background:#fff}
 </style>
 <style>
 #bdBar{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
@@ -297,6 +316,7 @@ details.box>.in{padding:0 16px 14px}
   <div class="sechead"><h2 id="hMap" data-t="liveMap">Live map</h2></div>
   <div id="trainInfo" hidden></div>
   <div id="mapBox"><div id="map"></div><div id="mapNote">Map loading…</div><button id="recenter" type="button" data-t="recenter">Find train</button></div>
+  <div id="stopline" hidden></div>
   <div id="others"></div>
 </section>
 
@@ -1116,7 +1136,7 @@ function renderShuttle() {
   $('noWalkLbl').textContent = L('No walking — only buses that stop right at my stop', 'Kein Fußweg – nur Busse, die direkt an meiner Haltestelle halten', 'നടക്കേണ്ട — എന്റെ സ്റ്റോപ്പിൽ തന്നെ നിർത്തുന്ന ബസുകൾ മാത്രം');
   $('m2Mine').textContent = `${L('Your stop', 'Deine Haltestelle')}: ${myStop} (${L('change it in Settings', 'in den Einstellungen änderbar')})`;
   const n = busNow();
-  $('shutNow').innerHTML = n ? `<div class="pos">${esc(n.line)} ${clock(n.dep)} ${L('is on its way', 'ist unterwegs', 'യാത്രയിലാണ്')} → ${esc(st.reversed ? 'Tesla North' : myStop)}<small>${L('Arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(n.arr)} (${clock(n.arr)}) · ${L('estimated from the timetable', 'aus dem Fahrplan geschätzt')}</small></div>` : '';
+  $('shutNow').innerHTML = n ? `<div class="pos">${esc(n.line)} ${clock(n.dep)} ${L('is on its way', 'ist unterwegs', 'യാത്രയിലാണ്')} → ${esc(st.reversed ? 'Tesla North' : myStop)}<small>${L('Arrives', 'Ankunft', 'എത്തുന്നത്')} ${inTxt(n.arr)} (${clock(n.arr)}) · ${L('estimated from the train times', 'aus den Zugzeiten geschätzt', 'ട്രെയിൻ സമയങ്ങളിൽ നിന്ന് കണക്കാക്കിയത്')}</small></div>` : '';
   const now = Date.now();
   const up = conns(st.reversed ? 'home' : 'work').filter(x => x.dep >= now - 60000).slice(0, 8);
   $('shutList').innerHTML = up.length ? up.map(c => `<div class="dep">
@@ -1557,7 +1577,7 @@ async function shareTrip(j) {
 }
 
 /* ================= map ================= */
-let map = null, L_other = null, L_route = null, L_keys = null, trainM = null, meM = null;
+let map = null, L_other = null, L_stn = null, L_route = null, L_keys = null, trainM = null, meM = null;
 function initMap() {
   if (!window.L) return;
   map = window.L.map('map', {zoomControl: true, attributionControl: true, preferCanvas: true, zoomSnap: 0.5}).setView([52.45, 13.66], 11);
@@ -1572,6 +1592,7 @@ function initMap() {
   L_route = window.L.layerGroup().addTo(map);
   L_keys = window.L.layerGroup().addTo(map);
   L_other = window.L.layerGroup().addTo(map);
+  L_stn = window.L.layerGroup().addTo(map);
 }
 const LL = () => window.L;
 
@@ -1655,6 +1676,8 @@ function placeLabels(list) {
     for (const x of list) { const q = pt(x.p.ll), n = x.sel ? 34 : 15; boxes.push([q.x - n, q.y - n / 1.4, q.x + n, q.y + n / 1.4]); }
     const S = stops[st.base] || FIXED, h = cfg.home && cfg.home.lat ? cfg.home : S.osk;
     for (const k of [h, S.fang]) if (k && k.lat) { const q = pt([k.lat, k.lon]); boxes.push([q.x - 40, q.y - 38, q.x + 40, q.y + 9]); }
+    if (S.erk && S.erk.lat && !$('map').classList.contains('far')) { const q = pt([S.erk.lat, S.erk.lon]); boxes.push([q.x - 28, q.y - 34, q.x + 28, q.y + 9]); }
+    { const q = pt(FACTORY); boxes.push([q.x - 62, q.y - 12, q.x + 62, q.y + 34]); }
     boxes.push([0, 0, 48, 80], [0, size.y - 48, size.x, size.y]);
   }
   const lbs = [], lines = [];
@@ -1670,7 +1693,7 @@ function placeLabels(list) {
       for (const dy of [-52, 20, -16, -90, 58, -128, 96, -166, 134]) for (const dx of [-x.w / 2, 22, -x.w - 22, 60, -x.w - 60, 100, -x.w - 100]) {
         const b = [q.x + dx, q.y + dy, q.x + dx + x.w, q.y + dy + 32];
         const out = x.w * 32 - hit(b, [4, 4, size.x - 4, size.y - 4]);
-        const sc = boxes.reduce((n, o) => n + hit(b, o), 0) * 3 + lbs.reduce((n, o) => n + hit(b, o), 0) * 50 + out * 20 + (lbs.reduce((n, o) => n + crosses(from(q, b), [q.x, q.y], o), 0) + lines.reduce((n, o) => n + crosses(o[0], o[1], b), 0)) * 9000 + (Math.abs(dy + 16) + Math.abs(dx + x.w / 2) / 4);
+        const sc = boxes.reduce((n, o) => n + hit(b, o), 0) * 3 + lbs.reduce((n, o) => n + (hit(b, o) > 0 ? 60000 : 0), 0) + out * 20 + (lbs.reduce((n, o) => n + crosses(from(q, b), [q.x, q.y], o), 0) + lines.reduce((n, o) => n + crosses(o[0], o[1], b), 0)) * 9000 + (Math.abs(dy + 16) + Math.abs(dx + x.w / 2) / 4);
         if (sc < bs) { bs = sc; best = [dx, dy]; }
       }
       const bb = [q.x + best[0], q.y + best[1], q.x + best[0] + x.w, q.y + best[1] + 32];
@@ -1678,6 +1701,7 @@ function placeLabels(list) {
     }
     x.at = best;
   }
+  return {size, boxes, lbs, hit};
 }
 // small arrow line from a label back to its train
 function leader(o) {
@@ -1687,6 +1711,56 @@ function leader(o) {
   const line = `M${x.toFixed(1)} ${y.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`, head = `M${hx.toFixed(1)} ${hy.toFixed(1)}L${(bx - uy * 5).toFixed(1)} ${(by + ux * 5).toFixed(1)}L${(bx + uy * 5).toFixed(1)} ${(by - ux * 5).toFixed(1)}Z`;
   return `<svg class="ld"><path d="${line}" stroke="#fff" stroke-width="5"/><path d="${line}" stroke="${o.col}" stroke-width="2.5"/><path d="${head}" fill="${o.col}" stroke="#fff" stroke-width="1"/></svg>`;
 }
+// the stations that matter for my ride: from where the train is now (or where I get on) to where I get off
+function segStops(item) {
+  const s = ((item && item.trip && item.trip.stopovers) || []).filter(x => x.stop && x.stop.location && x.stop.location.latitude);
+  if (!s.length || !item.leg) return {s, a: 0, z: -1, p: null, list: []};
+  const p = position(s), o = Math.max(0, s.findIndex(x => sameStop(x.stop, item.leg.origin))), d = s.findIndex(x => sameStop(x.stop, item.leg.destination)), z = d > o ? d : s.length - 1;
+  const running = p && (p.kind === 'at' || p.kind === 'between') && p.i < z;
+  const a = running ? Math.min(p.i, o) : o;
+  return {s, p, o, z, a, running, list: s.slice(a, z + 1).map((x, k) => ({x, i: a + k, n: k + 1, ll: [x.stop.location.latitude, x.stop.location.longitude], end: a + k === o || a + k === z}))};
+}
+// numbers on the map; a station's name only where there is free space (all names are in the list below the map)
+function drawStations(item, ctx) {
+  if (!L_stn) return;
+  L_stn.clearLayers();
+  if (!item || !item.trip || !ctx || !ctx.size) return;
+  const {size, boxes, lbs, hit} = ctx, col = productColor(item.leg.line), g = segStops(item), far = $('map').classList.contains('far'), S = stops[st.base] || FIXED;
+  const pts = g.list.map(o => ({...o, q: map.latLngToContainerPoint(o.ll)})), shown = [];
+  for (const o of [...pts].sort((a, b) => b.end - a.end)) { o.dot = !o.end && shown.some(k => Math.hypot(k.q.x - o.q.x, k.q.y - o.q.y) < 19); if (!o.dot) shown.push(o); }
+  const taken = [...boxes, ...lbs, ...pts.map(o => { const n = o.dot ? 5 : 10; return [o.q.x - n, o.q.y - n, o.q.x + n, o.q.y + n]; })];
+  for (const o of [...pts].sort((a, b) => b.end - a.end)) {
+    const nm = o.x.stop.name, w = Math.round(12 + nm.length * 6.1); let at = null;
+    const keyed = (sameStop(o.x.stop, S.osk) && !(cfg.home && cfg.home.lat)) || (!far && (sameStop(o.x.stop, S.fang) || sameStop(o.x.stop, S.erk)));
+    if (!keyed && !o.dot) for (const [dx, dy] of [[-w / 2, 12], [-w / 2, -28], [13, -8], [-w - 13, -8], [10, 9], [-w - 10, 9], [10, -25], [-w - 10, -25]]) {
+      const b = [o.q.x + dx, o.q.y + dy, o.q.x + dx + w, o.q.y + dy + 16];
+      if (b[0] < 3 || b[1] < 3 || b[2] > size.x - 3 || b[3] > size.y - 3 || taken.some(k => hit(b, k) > 0)) continue;
+      at = [dx, dy]; taken.push(b); break;
+    }
+    LL().marker(o.ll, {icon: LL().divIcon({className: '', html: `<div class="sn" style="--c:${col}"><i class="${o.dot ? 'dot' : o.end ? 'end' : ''}">${o.dot ? '' : o.n}</i>${at ? `<b style="left:${at[0].toFixed(0)}px;top:${at[1]}px;width:${w}px">${esc(nm)}</b>` : ''}</div>`, iconSize: [0, 0]}), zIndexOffset: o.end ? 400 : 300})
+      .bindTooltip(`${o.n} · ${esc(nm)} · ${fmt(o.x.arrival || o.x.departure || o.x.plannedArrival || o.x.plannedDeparture)}`).addTo(L_stn);
+  }
+}
+function renderStops(item) {
+  const box = $('stopline'), g = segStops(item);
+  if (!item || !item.trip || !g.list.length) { box.hidden = true; return; }
+  const {p, s, list, o, z} = g, col = productColor(item.leg.line), live = item.trip.currentLocation && item.trip.currentLocation.latitude;
+  const src = live ? L('live position', 'Live-Position', 'തത്സമയ സ്ഥാനം') : L('estimated from the train times', 'aus den Zugzeiten geschätzt', 'ട്രെയിൻ സമയങ്ങളിൽ നിന്ന് കണക്കാക്കിയത്');
+  const num = i => { const f = list.find(k => k.i === i); return f ? `${f.n} ` : ''; };
+  let now = '', after = -1; // the "train is here" row goes after this stop
+  if (p && g.running) {
+    after = p.i;
+    if (p.kind === 'at') now = `<li class="nowrow">${L('Train is here now', 'Zug ist jetzt hier', 'ട്രെയിൻ ഇപ്പോൾ ഇവിടെ')}: ${esc(s[p.i].stop.name)} (${num(p.i).trim()})<small>${src}</small></li>`;
+    else { const a = depT(s[p.i]), b = arrT(s[p.j]), f = Math.min(100, Math.max(0, Math.round((Date.now() - a) / (b - a) * 100))); now = `<li class="nowrow">${L('Train is here now', 'Zug ist jetzt hier', 'ട്രെയിൻ ഇപ്പോൾ ഇവിടെ')} · ${f}% ${L('of the way to', 'des Wegs bis', '→')} ${esc(s[p.j].stop.name)} (${num(p.j).trim()})<small>${inTxt(b)} · ${src}</small><div class="trk"><i style="width:${f}%"></i></div></li>`; }
+  } else if (p && p.kind === 'before') now = `<li class="nowrow">${L('Not on the way yet', 'Noch nicht unterwegs', 'ഇതുവരെ പുറപ്പെട്ടിട്ടില്ല')}<small>${L('Starts in', 'Startet in', 'തുടങ്ങുന്നത്')} ${esc(s[p.i].stop.name)} · ${fmt(s[p.i].departure || s[p.i].plannedDeparture)} (${inTxt(depT(s[p.i]))})</small></li>`;
+  else if (p) now = `<li class="nowrow">${L('Already past your station', 'Schon an deinem Ziel vorbei', 'നിങ്ങളുടെ സ്റ്റേഷൻ കഴിഞ്ഞു')}</li>`;
+  const row = k => { const x = k.x, passed = depT(x) <= Date.now() && !(p && p.kind === 'at' && p.i === k.i); const tag = k.i === o ? L('get on', 'Einstieg', 'കയറുക') : k.i === z ? L('get off', 'Ausstieg', 'ഇറങ്ങുക') : '';
+    return `<li class="${k.end ? 'end' : ''} ${passed ? 'past' : ''}"><button type="button" data-sll="${k.ll.join(',')}"><span class="no">${k.n}</span><span>${esc(x.stop.name)}${tag ? ` · ${tag}` : ''}${x.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}</span><span class="tm">${fmt(x.plannedArrival || x.plannedDeparture)}${late(x.arrivalDelay ?? x.departureDelay)}${passed || x.cancelled ? '' : `<small>${inTxt(isNaN(arrT(x)) ? depT(x) : arrT(x))}</small>`}</span></button></li>`; };
+  box.style.setProperty('--c', col);
+  box.innerHTML = `<h3>${esc(item.leg.line.name)} ${esc(item.leg.line.fahrtNr || '')} → ${esc(destOf(item.leg, item.trip))}</h3><ol>${after < 0 ? now : ''}${list.map(k => row(k) + (k.i === after ? now : '')).join('')}</ol>`;
+  box.hidden = false;
+}
+$('stopline').addEventListener('click', e => { const b = e.target.closest('[data-sll]'); if (b && map) { st.userMoved = true; st.follow = false; map.setView(b.dataset.sll.split(',').map(Number), Math.max(map.getZoom(), 13), {animate: true}); $('mapBox').scrollIntoView({behavior: 'smooth', block: 'center'}); } });
 const arrowSvg = p => `<span class="ar"><svg viewBox="0 0 20 20" width="16" height="16" style="transform:rotate(${heading(p).toFixed(0)}deg)"><path d="M2 8h8V4l8 6-8 6v-4H2z" fill="#fff"/></svg></span>`;
 function drawOthers() {
   if (!map || !L_other) return;
@@ -1696,7 +1770,7 @@ function drawOthers() {
   const mine = selItem();
   const all = [...(mine && mine.trip && mine.leg && mine.leg.line && trainM ? [{sel: true, leg: mine.leg, trip: mine.trip, col: productColor(mine.leg.line)}] : []), ...list].filter(o => (o.p = trainPose(o.trip)));
   for (const o of all) { o.no = `${o.leg.line.name} ${o.leg.line.fahrtNr || ''}`.trim(); o.to = '→ ' + destOf(o.leg, o.trip); }
-  placeLabels(all);
+  drawStations(mine, placeLabels(all));
   for (const o of all) {
     const html = `<div class="ot" style="--c:${o.col}">${o.off ? '' : leader(o)}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${o.off ? ' hidden' : ''} style="left:${o.at[0].toFixed(0)}px;top:${o.at[1]}px;width:${o.w}px">${esc(o.no)}<small>${esc(o.to)}</small></span></div>`;
     const m = LL().marker(o.p.ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: o.sel ? 1100 : 700}).addTo(L_other);
@@ -1718,32 +1792,29 @@ function drawSel(fit) {
   if (item && !item.trip) {
     const box = $('trainInfo'), l = item.leg;
     box.innerHTML = `${esc(l && l.line ? l.line.name : '')} ${fmt(l && l.plannedDeparture)} · ${L('the live position shows from about 2 h before it leaves', 'die Live-Position erscheint ca. 2 Std. vor Abfahrt', 'പുറപ്പെടുന്നതിന് ഏകദേശം 2 മണിക്കൂർ മുമ്പ് മുതൽ തത്സമയ സ്ഥാനം കാണിക്കും')}`;
-    box.hidden = false; return;
+    box.hidden = false; renderStops(null); return;
   }
   if (!item || !item.trip || !item.trip.stopovers) { showTrainInfo(null); return; }
   const s = item.trip.stopovers.filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   const pts = s.map(x => [x.stop.location.latitude, x.stop.location.longitude]);
   const col = productColor(item.leg.line);
-  if (pts.length > 1) LL().polyline(pts, {color: col, weight: 5, opacity: .8}).addTo(L_route);
-  s.forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 4, color: col, weight: 2, fillColor: '#fff', fillOpacity: 1})
+  const g = segStops(item), idle = g.p && g.p.kind === 'before';
+  if (pts.length > 1) LL().polyline(pts, {color: col, weight: 3, opacity: .45}).addTo(L_route);
+  if (g.list.length > 1) LL().polyline(g.list.map(o => o.ll), {color: col, weight: 5, opacity: .85}).addTo(L_route);
+  s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
   if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line))}</div>`, iconSize: [80, 24], iconAnchor: [30, 12]}), zIndexOffset: 1000}).bindTooltip(esc(trainStatus(item).text)).addTo(map);
   if (ll) poseTrain(trainPose(item.trip));
   showTrainInfo(item);
   if (fit && pts.length) {
-    const oi = s.findIndex(x => sameStop(x.stop, item.leg.origin));
-    const di = s.findIndex(x => sameStop(x.stop, item.leg.destination));
-    const p = position(s);
-    const a = Math.max(0, Math.min(p ? p.i : 0, oi >= 0 ? oi : 0));
-    const z = di >= 0 ? di : s.length - 1;
-    const seg = pts.slice(a, Math.max(a + 1, z) + 1);
+    const seg = g.list.map(o => o.ll);
     const b = LL().latLngBounds(seg.length > 1 ? seg : pts);
     b.extend(FACTORY);
-    if (ll) b.extend(ll);
+    if (ll && g.running) b.extend(ll); // a train that has not started yet must not pull the map to its first station
     for (const o of otherTrains()) { const q = trainLatLng(o.trip); if (q && Math.abs(q[1] - 13.6) < 0.45 && Math.abs(q[0] - 52.45) < 0.2) b.extend(q); }
     if (st.me && st.fromMe) b.extend([st.me.lat, st.me.lon]);
-    map.fitBounds(b, {padding: [30, 30], maxZoom: 13, animate: false});
+    map.fitBounds(b, {paddingTopLeft: [56, 40], paddingBottomRight: [62, 44], maxZoom: 13, animate: false});
   }
 }
 
@@ -1755,7 +1826,7 @@ function trainStatus(item) {
   const head = `${ln} ${fmt(item.leg && item.leg.plannedDeparture)}`;
   if (!p) return {head, text: L('No live position yet', 'Noch keine Live-Position', 'ഇതുവരെ തത്സമയ സ്ഥാനം ഇല്ല'), sub: ''};
   const live = item.trip.currentLocation && item.trip.currentLocation.latitude;
-  const src = live ? L('live position', 'Live-Position', 'തത്സമയ സ്ഥാനം') : L('estimated from the timetable', 'aus dem Fahrplan geschätzt');
+  const src = live ? L('live position', 'Live-Position', 'തത്സമയ സ്ഥാനം') : L('estimated from the train times', 'aus den Zugzeiten geschätzt', 'ട്രെയിൻ സമയങ്ങളിൽ നിന്ന് കണക്കാക്കിയത്');
   if (p.kind === 'before') return {head, text: L(`Not started — leaves ${nm(p.i)} ${inTxt(depT(s[p.i]))}`, `Noch nicht unterwegs – ab ${nm(p.i)} ${inTxt(depT(s[p.i]))}`, `പുറപ്പെട്ടിട്ടില്ല — ${inTxt(depT(s[p.i]))} ${nm(p.i)}-ൽ നിന്ന്`), sub: src};
   if (p.kind === 'done') return {head, text: L(`Arrived at ${nm(p.i)}`, `In ${nm(p.i)} angekommen`, `${nm(p.i)}-ൽ എത്തി`), sub: ''};
   const nx = p.kind === 'between' ? p.j : (() => { for (let i = p.i + 1; i < s.length; i++) if (!s[i].cancelled) return i; return -1; })();
@@ -1765,6 +1836,7 @@ function trainStatus(item) {
 }
 function showTrainInfo(item) {
   const box = $('trainInfo');
+  renderStops(item);
   if (!item || !item.trip) { box.hidden = true; return; }
   const x = trainStatus(item);
   box.innerHTML = `${esc(x.head)} · ${esc(x.text)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}`;
@@ -1774,7 +1846,7 @@ function showTrainInfo(item) {
 function goToTrain() {
   const it = selItem();
   const ll = it && trainLatLng(it.trip);
-  if (!map || !ll) { drawSelected(true); return; }
+  if (!map || !ll || !segStops(it).running) { st.userMoved = false; drawSelected(true); return; }
   st.userMoved = false; st.follow = true;
   map.setView(ll, Math.max(map.getZoom(), 13), {animate: true});
 }
@@ -1839,7 +1911,7 @@ async function loadBoard() {
     });
     board.rows = [...by.values()]; board.ts = Date.now(); board.bad = false; renderBoard();
     // where they are now: the trains shown plus those on the route the other way
-    const ids = [...boardList().slice(0, 7), ...boardList(boardDir() === 'work' ? 'home' : 'work').slice(0, 3)].filter(x => !x.cancelled).map(x => x.id);
+    const ids = [...boardList().slice(0, 10), ...boardList(boardDir() === 'work' ? 'home' : 'work').slice(0, 3)].filter(x => !x.cancelled).map(x => x.id);
     await Promise.allSettled(ids.map(id => loadTrip(base, id)));
     board.rows.forEach(fillRow);
     if (st.picked) { const x = board.rows.find(o => o.id === jMainLeg(st.picked).tripId); if (x) { const was = jKey(st.picked), nj = rowJourney(x); if (jKey(nj) === was) { st.picked = nj; updateWake([nj]); } } }
@@ -2387,7 +2459,7 @@ setInterval(() => {
   trainM.setLatLng(p.ll); poseTrain(p);
   if (tick++ % 5) return;
   showTrainInfo(it);
-  if (st.follow && !st.userMoved && map.getBounds && !map.getBounds().pad(-0.25).contains(p.ll)) map.panTo(p.ll, {animate: true});
+  if (st.follow && !st.userMoved && segStops(it).running && map.getBounds && !map.getBounds().pad(-0.25).contains(p.ll)) map.panTo(p.ll, {animate: true});
 }, 1000);
 }
 </script>

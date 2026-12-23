@@ -58,7 +58,12 @@ h1{margin:0;font-size:19px;line-height:1.1;font-weight:800;flex:1;white-space:no
 .seg{display:grid;grid-template-columns:1fr 1fr;background:rgba(0,0,0,.18);border-radius:14px;padding:4px;margin-top:12px}
 .seg button{min-height:44px;border:0;border-radius:11px;background:transparent;color:#fff;font-weight:800;font-size:16px}
 .seg button[aria-pressed=true]{background:#fff;color:var(--brand)}
-.route{margin-top:8px;font-size:14px;opacity:.92}
+.route{font-size:14px;opacity:.92;min-width:0}
+.routerow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+.credit{flex:none;display:flex;align-items:center;gap:4px;font-size:14px;font-weight:800}
+.credit svg{animation:heart 2.4s ease-in-out infinite}
+@keyframes heart{0%,30%,100%{transform:scale(1)}12%{transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){.credit svg{animation:none}}
 #iosHint{display:none;margin-top:6px;font-size:15px;color:var(--ink);background:var(--surf2);padding:10px 12px;border-radius:12px}
 #iosHint ol{margin:6px 0 0;padding-left:20px}
 </style>
@@ -75,7 +80,7 @@ h1{margin:0;font-size:19px;line-height:1.1;font-weight:800;flex:1;white-space:no
     <button type="button" id="dirWork" aria-pressed="true" data-t="toWork">To work</button>
     <button type="button" id="dirHome" aria-pressed="false" data-t="toHome">Home</button>
   </div>
-  <div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla</span></div>
+  <div class="routerow"><div class="route"><span id="fromName">Berlin Ostkreuz</span> → <span id="toName">Tesla</span></div><div class="credit" role="img" aria-label="B loves M"><span>B</span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 21C5 15.4 2 12 2 8.2 2 5.300 4.200 3 7 3c2 0 3.900 1.100 5 3 1.100-1.900 3-3 5-3 2.800 0 5 2.300 5 5.200 0 3.800-3 7.200-10 12.800z" fill="#ff8fa3"/></svg><span>M</span></div></div>
 </div></header>
 
 <style>

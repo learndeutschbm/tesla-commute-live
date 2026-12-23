@@ -154,7 +154,7 @@ body.m-shift #trainsSec{display:none}
 .ot{position:relative;width:0;height:0}
 .ar{flex:none;width:28px;height:28px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:grid;place-items:center}
 .ot .ar{position:absolute;left:-14px;top:-14px}
-.ot .lb{z-index:1;position:absolute;box-sizing:border-box;height:32px;background:var(--c);color:#fff;font:800 12px/1.15 Figtree,system-ui,sans-serif;padding:3px 7px;border-radius:8px;border:1px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden}
+.ot .lb{z-index:1;position:absolute;box-sizing:border-box;height:32px;background:var(--c);color:var(--ci,#fff);font:800 12px/1.15 Figtree,system-ui,sans-serif;padding:3px 7px;border-radius:8px;border:1px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden}
 .ot .ld{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
 .ot .lb small{display:block;font-weight:600;font-size:10px}
 #others button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surf);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:9px 12px;margin-top:8px;font:inherit;font-size:14px}
@@ -303,9 +303,9 @@ details.fold h2{font-size:18px;margin:0}
 #stopline .past{opacity:.5}
 #stopline .tm{text-align:right;font-variant-numeric:tabular-nums}
 #stopline .tm small{display:block;color:var(--mute);font-weight:500;font-size:12px}
-#stopline .nowrow{background:var(--c);color:#fff;border-radius:10px;padding:8px 10px;margin:3px 0;font-weight:800;font-size:14px}
+#stopline .nowrow{background:var(--c);color:var(--ci,#fff);border-radius:10px;padding:8px 10px;margin:3px 0;font-weight:800;font-size:14px}
 #stopline .nowrow small{display:block;font-weight:600}
-#stopline .trk{height:4px;border-radius:4px;background:rgba(255,255,255,.35);margin-top:6px;overflow:hidden}#stopline .trk i{display:block;height:100%;background:#fff}
+#stopline .trk{height:4px;border-radius:4px;background:rgba(125,125,125,.45);margin-top:6px;overflow:hidden}#stopline .trk i{display:block;height:100%;background:currentColor}
 </style>
 <style>
 #bdBar{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
@@ -587,7 +587,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-t]')) { const v = TXT[el.dataset.t]; if (v) el.textContent = v[LI()] ?? v[0]; }
   if (st.fromMe) $('meBtn').textContent = L('Plan from home instead', 'Stattdessen ab zu Hause');
-  $('mapNote').textContent = window.L ? L('Red = RE1 · green = S3', 'Rot = RE1 · grün = S3', 'ചുവപ്പ് = RE1 · പച്ച = S3') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
+  $('mapNote').textContent = window.L ? L('Yellow = RE1 · red = S3', 'Gelb = RE1 · rot = S3', 'മഞ്ഞ = RE1 · ചുവപ്പ് = S3') : L('Map unavailable offline', 'Karte offline nicht verfügbar');
 }
 
 /* ================= constants & state ================= */
@@ -795,10 +795,13 @@ function trainInfo(l) {
 }
 
 /* ================= helpers ================= */
+const RE_COL = '#ffc20e', S3_COL = '#d3202b';
+const inkOn = c => c === RE_COL ? '#111418' : '#fff'; // readable text on a line colour
+const lnStyle = l => { const c = productColor(l); return `background:${c};color:${inkOn(c)}`; };
 const productColor = l => {
   const p = (l && l.product) || '', n = (l && l.name) || '';
-  if (/regional/i.test(p) || /^(RE|RB)/.test(n)) return '#e6261f';
-  if (/suburban/i.test(p) || /^S\s?\d/.test(n)) return '#008d4f';
+  if (/regional/i.test(p) || /^(RE|RB)/.test(n)) return RE_COL;
+  if (/suburban/i.test(p) || /^S\s?\d/.test(n)) return S3_COL;
   if (/bus/i.test(p)) return '#a5027d';
   if (/subway/i.test(p)) return '#115d91';
   if (/tram/i.test(p)) return '#be1414';
@@ -925,38 +928,41 @@ function heading(p) {
   return dx || dy ? -Math.atan2(dy, dx) * 180 / Math.PI : 0;
 }
 // a two-car train seen from above, in the line's colour
-// two different trains, seen from the side: RE1 = double-decker regional train, S3 = boxy S-Bahn (power rail, so nothing on the roof)
+// two different trains, seen from the side: RE1 = yellow with sloped ends, S3 = red box with a vertical front (power rail, so nothing on the roof)
 function trainSvg(col, sbahn) {
   const wheel = x => `<circle cx="${x}" cy="29.6" r="2.7" fill="#20262f" stroke="#c9d0d8" stroke-width=".9"/>`, bogie = x => `<rect x="${x - 1}" y="26.6" width="13" height="2.4" rx="1" fill="#2b323c"/>${wheel(x + 1.5)}${wheel(x + 9.5)}`;
-  const win = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#bfe3f7"/>`;
-  const door = (x, y, h, fill) => `<rect x="${x}" y="${y}" width="8" height="${h}" rx=".9" fill="${fill}" stroke="#1b222c" stroke-width=".5"/><path d="M${x + 4} ${y}v${h}" stroke="#1b222c" stroke-width=".6"/><rect x="${x + 1}" y="${y + 1.4}" width="2.1" height="6" rx=".5" fill="#26313e"/><rect x="${x + 4.9}" y="${y + 1.4}" width="2.1" height="6" rx=".5" fill="#26313e"/>`;
-  const arrow = `<path d="M130.5 10.5 141 17l-10.5 6.5 2.6-6.5z" fill="${col}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`, wrap = x => `<svg viewBox="0 0 142 34" width="106.5" height="25.5" aria-hidden="true">${x}${arrow}</svg>`;
-  const edge = (...d) => `<g class="body" stroke="#fff" stroke-width="3.2" stroke-linejoin="round">${d.map(x => `<path d="${x}" fill="#fff"/>`).join('')}</g>`, joint = '<rect x="59.5" y="9" width="5" height="16" fill="#2b323c"/>';
+  const win = (x, w = 6.4, y = 11.6, h = 6.2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#bfe3f7"/>`;
+  const door = (x, fill) => `<rect x="${x}" y="10.6" width="8" height="14.6" rx=".9" fill="${fill}" stroke="#1b222c" stroke-width=".6"/><path d="M${x + 4} 10.6v14.6" stroke="#1b222c" stroke-width=".6"/><rect x="${x + 1}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/><rect x="${x + 4.9}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/>`;
+  const edge = (...d) => `<g class="body" stroke="#fff" stroke-width="3.2" stroke-linejoin="round">${d.map(x => `<path d="${x}" fill="#fff"/>`).join('')}</g>`;
+  const wrap = x => `<svg viewBox="0 0 142 34" width="106.5" height="25.5" aria-hidden="true">${x}<path d="M131 10.5 141 17l-10 6.5 2.6-6.5z" fill="${col}" stroke="${inkOn(col) === '#fff' ? '#fff' : '#111418'}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+  const joint = '<rect x="59.5" y="9" width="5" height="16" fill="#2b323c"/>', lamps = (x, y, x2) => `<circle class="lamp" cx="${x}" cy="${y}" r="1.5" fill="#fff3c4" stroke="#1b222c" stroke-width=".4"/><circle cx="${x2}" cy="${y}" r="1.1" fill="#ff3b2f"/>`;
   if (sbahn) {
-    const rear = 'M5 6H60.5V26.5H3.500Q2 26.5 2 25V9Q2 6 5 6Z', front = 'M63.5 6H118Q123.5 6 124.5 11L126.5 24Q126.7 26.5 124.5 26.500H63.500Z';
-    return wrap(`${edge(rear, front)}${[8, 45, 68, 108].map(bogie).join('')}${joint}
-      <path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/><path d="M5 4.600h54v2.400H4zM65 4.600h53l2 2.400H65z" fill="#6f7a86"/>
-      <path d="M2 10H60.500v9.500H2zM63.5 10H113v9.500H63.500z" fill="#f3e3b3"/>
-      ${[5, 21.5, 38, 53.5].map((x, i) => win(x, 11.5, i === 3 ? 5.5 : 6.5, 6.5)).join('')}${[66, 82.5, 99].map(x => win(x, 11.5, 6.5, 6.5)).join('')}
-      ${[12.5, 29, 45].map(x => door(x, 10, 15, col)).join('')}${[73.5, 90].map(x => door(x, 10, 15, col)).join('')}
-      <path d="M115.5 9H120.500Q122.5 9 123 11.500L124 18.500H115.500Z" fill="#101722"/><path d="M117 10.500h3.300l.9 4.500z" fill="#6fa9c8" opacity=".8"/>
-      <circle class="lamp" cx="123.8" cy="22" r="1.5" fill="#ffe9a0"/><circle cx="4.2" cy="22" r="1.1" fill="#ff5a4d"/>`);
+    const rear = 'M3.5 6H60.5V26.5H3.5Q1.5 26.5 1.5 24.5V8Q1.5 6 3.5 6Z', front = 'M63.5 6H123.5Q125.5 6 125.5 8V24.5Q125.5 26.5 123.5 26.5H63.5Z';
+    return wrap(`${edge(rear, front)}${[7, 45, 68, 108].map(bogie).join('')}${joint}<path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/>
+      <path d="M4 4.4h55v2.6H4zM65 4.4h58v2.6H65z" fill="#6f7a86"/><path d="M1.5 10H60.5v9.4H1.5zM63.5 10H114v9.4H63.5z" fill="#f0c64a"/>
+      ${[4, 21, 37.5, 54].map((x, i) => win(x, i === 3 ? 5 : 6.4)).join('')}${[66, 82.5, 99, 107].map((x, i) => win(x, i === 3 ? 5.4 : 6.4)).join('')}
+      ${[11.7, 28.5, 45].map(x => door(x, col)).join('')}${[73.5, 90].map(x => door(x, col)).join('')}
+      <path d="M116.5 8.6H125.5V18.6H116.5Z" fill="#101722"/><path d="M118 10h5.600l-4.400 7H118z" fill="#6fa9c8" opacity=".7"/>${lamps(123.4, 22, 3.8)}`);
   }
-  const rear = 'M6 3.500H60.500V26.500H3.500C1.5 26.5 1 25 1.2 23.200C1.6 15 3 8 6 3.500Z', front = 'M63.5 6.500H110C118 7.5 125 15.5 127 22.500C127.7 25 126.5 26.5 124.5 26.500H63.500Z';
-  return wrap(`<path d="M80 5 85 1.2 90 5M81.5 1.200h7" fill="none" stroke="#2b323c" stroke-width="1.3"/>${edge(rear, front)}${[9, 44, 68, 106].map(bogie).join('')}${joint}
-    <path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/><path d="M8 2h51v2.300H6zM65 4.600h44l4 2.600H65z" fill="#8d98a5"/>
-    <path d="M5.8 6.500H60.500v6H3.500zM3 15.800H60.500v6H2zM63.5 10.400H104v8.600H63.500Z" fill="#17202b"/>
-    ${[9, 17, 25, 33, 41, 49].map(x => win(x, 7.3, 6.3, 4.4)).join('')}${[5.5, 25, 33, 53].map(x => win(x, 16.6, 6.3, 4.4)).join('')}${[65, 82.5, 90, 97].map(x => win(x, 11.6, 6.4, 6.2)).join('')}
-    ${door(14.5, 14, 11.2, '#f4f6f8')}${door(42.5, 14, 11.2, '#f4f6f8')}${door(73, 10.6, 14.6, '#f4f6f8')}
-    <path d="M63.5 22.600H126.900l.4 1.700H63.500z" fill="#fff" opacity=".9"/>
-    <path d="M108.5 9.200H113C118 10.8 121.5 15 123.5 19H110Q108.5 19 108.5 17.500Z" fill="#101722"/><path d="M111 10.600h2.400c2.6 1.2 4.6 3.2 6 5.400z" fill="#6fa9c8" opacity=".75"/>
-    <circle class="lamp" cx="124.3" cy="21.3" r="1.5" fill="#ffe9a0"/><circle cx="3.2" cy="23.7" r="1" fill="#ff5a4d"/>`);
+  const rear = 'M13 6.5H60.5V26.5H3.5C1.5 26.5 1 25 1.2 23.2C2 16.5 6.5 9 13 6.5Z', front = 'M63.5 6.5H112C119 7.5 125 15.5 127 22.5C127.7 25 126.5 26.5 124.5 26.5H63.5Z';
+  return wrap(`<path d="M80 5 85 1.2 90 5M81.5 1.2h7" fill="none" stroke="#2b323c" stroke-width="1.3"/>${edge(rear, front)}${[9, 44, 68, 106].map(bogie).join('')}${joint}<path d="${rear}" fill="${col}"/><path d="${front}" fill="${col}"/>
+    <path d="M16 4.6h43v2.6H12zM65 4.6h46l3 2.6H65z" fill="#8d98a5"/><path d="M13.5 10.4H60.5v8.6H13.5zM63.5 10.4H104v8.6H63.5z" fill="#17202b"/>
+    <path d="M1.4 22.4H60.5v1.9H1.1zM63.5 22.4H126.9l.4 1.9H63.5z" fill="#17202b" opacity=".85"/>
+    ${[14.8, 31, 38.3, 54].map((x, i) => win(x, i === 3 ? 5.4 : 6.4)).join('')}${[65, 82.5, 90, 97].map(x => win(x)).join('')}${door(22, '#f4f6f8')}${door(45.5, '#f4f6f8')}${door(73, '#f4f6f8')}
+    <path d="M11 10.6V19H4.6C5.8 15.6 8 12.4 11 10.6Z" fill="#101722"/><path d="M108.5 9.2H113.5C118 10.8 121.5 15 123.5 19H110Q108.5 19 108.500 17.500Z" fill="#101722"/><path d="M111 10.6h2.4c2.6 1.2 4.6 3.2 6 5.4z" fill="#6fa9c8" opacity=".75"/>${lamps(124.2, 21, 3.4)}`);
+}
+// the train's size follows the map: small for the whole route, close to its real length once you see the platforms
+const TRAIN_Z = [[8, .65], [10, .8], [12, 1], [14, 1.3], [16, 1.7], [17, 2.1], [18, 2.4]];
+function trainK() {
+  const z = map ? map.getZoom() : 12, T = TRAIN_Z; if (z <= T[0][0]) return T[0][1];
+  for (let i = 1; i < T.length; i++) if (z <= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return x + (y - x) * (z - a) / (b - a); }
+  return T[T.length - 1][1];
 }
 function poseTrain(p) {
   const el = trainM && trainM.getElement && trainM.getElement(), t0 = el && el.querySelector('.train');
   if (!t0) return;
   // seen from the side: turn it with the track, and mirror it when it runs to the left so it never hangs upside down
-  const a = heading(p); t0.style.transform = `rotate(${a.toFixed(1)}deg)${Math.cos(a * Math.PI / 180) < 0 ? ' scaleY(-1)' : ''}`; t0.classList.toggle('go', p.moving);
+  const a = heading(p); t0.style.transform = `rotate(${a.toFixed(1)}deg) scale(${trainK().toFixed(2)},${(Math.cos(a * Math.PI / 180) < 0 ? -trainK() : trainK()).toFixed(2)})`; t0.classList.toggle('go', p.moving);
 }
 
 function delayBadge(sec, cancelled) {
@@ -983,7 +989,7 @@ function legHtml(l, k, legs) {
   const pl = l.departurePlatform || l.plannedDeparturePlatform;
   const ride = dur(t(l.departure || l.plannedDeparture), t(l.arrival || l.plannedArrival));
   const nst = Math.max(0, (l.stopovers || []).length - 2);
-  return `${wait}<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
+  return `${wait}<li><span class="ln" style="${lnStyle(l.line)}">${esc(l.line ? l.line.name : '?')}</span><span>
     <b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${pl ? ` · ${L('Pl.', 'Gl.')} ${esc(pl)}` : ''}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}
     <small>→ <b>${fmt(l.plannedArrival)}</b>${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)} · ${ride} ${L('ride', 'Fahrt')}${nst ? `, ${plural(nst, 'stop', 'stops', 'Halt', 'Halte')} ${L('between', 'dazwischen')}` : ''}</small><small class="tno">${trainInfo(l)}</small></span></li>`;
 }
@@ -1066,7 +1072,7 @@ function render() {
     const tid = leg && leg.tripId;
     // one-line summary of the whole trip, shuttle included
     const bus = TABS[st.tab].shuttle ? (st.reversed ? busHomeBy(jDep(j) - WALK_MIN * 60000) : busAfter(jArr(j))) : null;
-    const chain = [...(st.reversed && bus ? [busTag(bus.line)] : []), ...real.map(l => `<span class="ln" style="background:${productColor(l.line)}">${esc(l.line ? l.line.name : '?')}</span>`), ...(!st.reversed && bus ? [busTag(bus.line)] : [])].join('<span class="arr">→</span>');
+    const chain = [...(st.reversed && bus ? [busTag(bus.line)] : []), ...real.map(l => `<span class="ln" style="${lnStyle(l.line)}">${esc(l.line ? l.line.name : '?')}</span>`), ...(!st.reversed && bus ? [busTag(bus.line)] : [])].join('<span class="arr">→</span>');
     const endTxt = !st.reversed && bus ? `${esc(myStop)} <b>${clock(bus.arr)}</b>` : `${esc((legs[legs.length - 1].destination || {}).name || '')} <b>${clock(jArr(j))}</b>`;
     const head = `<button type="button" class="chead" data-open="${idx}" aria-expanded="${open}">
         <span class="cd">${t(dep) <= Date.now() ? L('Leaving now / left', 'Fährt gerade / weg') : walkStart < t(dep) ? (walkStart > Date.now() ? `${L('Leave home', 'Von zu Hause los', 'വീട്ടിൽ നിന്ന് ഇറങ്ങേണ്ടത്')} ${inTxt(walkStart)} · ${clock(walkStart)}` : `${L('Train leaves', 'Zug fährt', 'ട്രെയിൻ പുറപ്പെടുന്നത്')} ${inTxt(t(dep))}`) : `${L('Leaves', 'Abfahrt')} ${inTxt(t(dep))}`}</span>
@@ -1497,7 +1503,7 @@ const moreBtn = k => `<button type="button" class="more" data-more="${k}" aria-e
 function toggleMore(e, draw) { const b = e.target.closest('[data-more]'); if (!b) return false; st.more[b.dataset.more] = !st.more[b.dataset.more]; store.set('tc-more', JSON.stringify(st.more)); draw(); return true; }
 const chainStep = (tag, time, txt) => `<span class="c">${tag}<span>${time}</span><small>${txt}</small></span>`;
 const chainHtml = parts => `<div class="chain2">${parts.filter(Boolean).join('<span class="a" aria-hidden="true">→</span>')}</div>`;
-const legSteps = j => j.legs.filter(l => !l.walking).map(l => chainStep(`<span class="ln" style="background:${productColor(l.line)}">${esc(l.line && l.line.name)}</span>`, `${fmt(l.plannedDeparture)}${late(l.departureDelay)}`, esc(l.origin && l.origin.name)));
+const legSteps = j => j.legs.filter(l => !l.walking).map(l => chainStep(`<span class="ln" style="${lnStyle(l.line)}">${esc(l.line && l.line.name)}</span>`, `${fmt(l.plannedDeparture)}${late(l.departureDelay)}`, esc(l.origin && l.origin.name)));
 function renderHome() {
   const box = $('homeplan'), h = st.home;
   const running = currentShift();
@@ -1568,7 +1574,7 @@ function renderPlan() {
   if (!st.fromMe && cfg.homeWalk) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(0, cfg.homeWalk * 60000)} ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
   for (const l of j.legs) {
     if (l.walking) { steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(t(l.departure), t(l.arrival))} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`); continue; }
-    steps.push(`<li><span class="ln" style="background:${productColor(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small><small>${trainInfo(l)}</small></span></li>`);
+    steps.push(`<li><span class="ln" style="${lnStyle(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small><small>${trainInfo(l)}</small></span></li>`);
   }
   let atStop = NaN;
   if (tr) { atStop = tr.arr; steps.push(`<li>${busTag(tr.line)}<span><b>${clock(tr.dep)}</b> Tesla North<small>→ ${clock(tr.arr)} ${esc(myStop)}${noteTxt(tr)}</small></span></li>`); }
@@ -1789,7 +1795,7 @@ function initMap() {
   for (const ev of ['pointerdown', 'pointermove', 'touchmove', 'pointerup']) $('map').addEventListener(ev, dn, {passive: true});
   for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('map').addEventListener(ev, mine, {passive: true});
   const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
-  map.on('zoomend', near); map.on('moveend', () => drawOthers(true)); near();
+  map.on('zoomend', () => { near(); const it = selItem(), p = it && it.trip && trainPose(it.trip); if (p && trainM) { trainM.setLatLng(p.ll); poseTrain(p); } }); map.on('moveend', () => drawOthers(true)); near();
   L_base = window.L.layerGroup().addTo(map); drawBase();
   L_route = window.L.layerGroup().addTo(map);
   L_keys = window.L.layerGroup().addTo(map);
@@ -1798,14 +1804,13 @@ function initMap() {
 }
 const LL = () => window.L;
 
-// the railway itself is always on the map, whichever train is chosen: S3 green, RE1 red
+// the railway itself is always on the map, whichever train is chosen: S3 red, RE1 yellow
 function drawBase() {
   const {osk, erk, fang} = FIXED, ll = o => [o.lat, o.lon];
   const re = trackPath({name: 'RE1'}, [ll(osk), ll(fang)]), s3 = trackPath({name: 'S3'}, [ll(osk), ll(erk)]);
-  LL().polyline(re, {color: '#fff', weight: 9, opacity: .8}).addTo(L_base);
-  LL().polyline(s3, {color: '#fff', weight: 9, opacity: .8}).addTo(L_base);
-  LL().polyline(s3, {color: '#008d4f', weight: 6, opacity: .9}).addTo(L_base);
-  LL().polyline(re, {color: '#e6261f', weight: 3, opacity: .95}).addTo(L_base);
+for (const p of [re, s3]) LL().polyline(p, {color: '#111418', weight: 9, opacity: .75}).addTo(L_base);
+  LL().polyline(s3, {color: S3_COL, weight: 7, opacity: 1}).addTo(L_base);
+  LL().polyline(re, {color: RE_COL, weight: 3, opacity: 1}).addTo(L_base);
 }
 function drawKeys(S) {
   if (!map) return;
@@ -1830,7 +1835,7 @@ function selItem() {
 }
 const homeFirst = () => st.mode === 'shift' && (st.reversed || currentShift()) && st.home && st.home.opts && st.home.opts[0];
 // the other trains I could take (from my list or around my shift), each in its own colour
-const OT_COL = ['#2563eb', '#7c3aed', '#b45309', '#0e7490'], S_COL = ['#008d4f', '#4d7c0f', '#065f46', '#15803d'];
+const OT_COL = ['#2563eb', '#7c3aed', '#475569', '#0e7490'], S_COL = [S3_COL, '#9f1239', '#be185d', '#7f1d1d'];
 const palette = o => /^S/.test(o.leg.line.name || '') ? S_COL : OT_COL;
 const otCol = {}; let others = [];
 const nid = (line, id) => line && line.fahrtNr ? `${line.name}|${line.fahrtNr}` : id;
@@ -1862,13 +1867,14 @@ function otherTrains() {
 }
 const destOf = (leg, trip) => (trip && trip.destination && trip.destination.name) || niceName(leg.direction);
 // the stations that matter for my ride: from where the train is now (or where I get on) to where I get off
+const onRail = (line, ll) => { const tr = track(line), m = along(tr, ll); return m == null ? ll : atMetre(tr, m); };
 function segStops(item) {
   const s = ((item && item.trip && item.trip.stopovers) || []).filter(x => x.stop && x.stop.location && x.stop.location.latitude);
   if (!s.length || !item.leg) return {s, a: 0, z: -1, p: null, list: []};
   const p = position(s), o = Math.max(0, s.findIndex(x => sameStop(x.stop, item.leg.origin))), d = s.findIndex(x => sameStop(x.stop, item.leg.destination)), z = d > o ? d : s.length - 1;
   const running = p && (p.kind === 'at' || p.kind === 'between') && p.i < z;
   const a = running ? Math.min(p.i, o) : o;
-  return {s, p, o, z, a, running, list: s.slice(a, z + 1).map((x, k) => ({x, i: a + k, n: k + 1, ll: [x.stop.location.latitude, x.stop.location.longitude], end: a + k === o || a + k === z}))};
+  return {s, p, o, z, a, running, list: s.slice(a, z + 1).map((x, k) => ({x, i: a + k, n: k + 1, ll: onRail(item.leg.line, [x.stop.location.latitude, x.stop.location.longitude]), end: a + k === o || a + k === z}))};
 }
 /* One layout for everything on the map. Trains stay on the rails; numbers, names and labels go only where the space is free.
    Nothing may cover anything else: if there is no free place, a name is left out (it is in the list below the map). */
@@ -1937,8 +1943,9 @@ function layoutMap(item, trains) {
   // 1) my train: its body is several boxes along the way it points
   const sel = trains.find(o => o.sel), all = trains.map(o => ({o, q: pt(o.p.ll)}));
   if (sel) {
-    const m = all.find(x => x.o === sel), a = heading(sel.p) * Math.PI / 180; m.own = {b: [], r: 16};
-    for (let k = -40; k <= 52; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k, m.q[1] + Math.sin(a) * k, 25, 25));
+    const m = all.find(x => x.o === sel), a = heading(sel.p) * Math.PI / 180; m.own = {b: [], r: 16 * trainK()};
+    const z = trainK();
+    for (let k = -40; k <= 52; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k * z, m.q[1] + Math.sin(a) * k * z, 25 * z, 25 * z));
     solid.push(...m.own.b);
   }
   // 2) the other trains
@@ -1961,7 +1968,7 @@ function layoutMap(item, trains) {
   if (S.fang && S.fang.lat && n) { const f = Math.min(1, Math.max(0, (Date.now() - n.dep) / (n.arr - n.dep))), k = st.reversed ? 1 - f : f; key('bus', [S.fang.lat + (FACTORY[0] - S.fang.lat) * k, S.fang.lon + (FACTORY[1] - S.fang.lon) * k], n.line.split('+')[0].trim(), 7, busColor(n.line), 'bus'); }
   if (home) key('home', [home.lat, home.lon], short(home.name || ''), 8, '#111418', '');
   for (const id of ['osk', 'fang', 'erk']) if (S[id] && S[id].lat && !g.list.some(o => sameStop(o.x.stop, S[id]))) key(id, [S[id].lat, S[id].lon], PLACES[id].label, 8, '#111418', '');
-  key('fac', FACTORY, 'Tesla Gigafactory', 8, '#e6261f', '');
+  key('fac', FACTORY, 'Tesla Gigafactory', 8, '#111418', '');
   if (st.me) { const q = pt([st.me.lat, st.me.lon]); if (inside(q)) solid.push(boxAt(q[0], q[1], 24, 24)); }
   for (const k of keys) {
     if (!inside(k.q)) { k.gone = true; continue; }
@@ -1990,14 +1997,14 @@ function layoutMap(item, trains) {
 }
 // a line from a label (x0,y0) to the thing it names, with an arrow head when there is room
 function lineSvg([x0, y0, x1, y1], col, head = true) {
-  const d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / (d || 1), uy = (y1 - y0) / (d || 1), f = v => v.toFixed(1), hd = head && d > 12, bx = hd ? x1 - ux * 8 : x1, by = hd ? y1 - uy * 8 : y1, l = `M${f(x0)} ${f(y0)}L${f(bx)} ${f(by)}`;
-  return `<svg class="ld"><path d="${l}" stroke="#fff" stroke-width="3.6"/><path d="${l}" stroke="${col}" stroke-width="1.8"/>${hd ? `<path d="M${f(x1)} ${f(y1)}L${f(bx - uy * 4.5)} ${f(by + ux * 4.5)}L${f(bx + uy * 4.5)} ${f(by - ux * 4.5)}Z" fill="${col}" stroke="#fff" stroke-width="1"/>` : ''}</svg>`;
+  const rim = inkOn(col) === '#fff' ? '#fff' : '#111418', d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / (d || 1), uy = (y1 - y0) / (d || 1), f = v => v.toFixed(1), hd = head && d > 12, bx = hd ? x1 - ux * 8 : x1, by = hd ? y1 - uy * 8 : y1, l = `M${f(x0)} ${f(y0)}L${f(bx)} ${f(by)}`;
+  return `<svg class="ld"><path d="${l}" stroke="${rim}" stroke-width="3.6"/><path d="${l}" stroke="${col}" stroke-width="1.8"/>${hd ? `<path d="M${f(x1)} ${f(y1)}L${f(bx - uy * 4.5)} ${f(by + ux * 4.5)}L${f(bx + uy * 4.5)} ${f(by - ux * 4.5)}Z" fill="${col}" stroke="${rim}" stroke-width="1"/>` : ''}</svg>`;
 }
 function drawStations(item, lay) {
   if (!L_stn) return;
   L_stn.clearLayers(); if (!lay) return;
   const put = (ll, html, z, tip) => { const m = LL().marker(ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: z}); if (tip) m.bindTooltip(tip); m.addTo(L_stn); };
-  const col = item && item.leg ? productColor(item.leg.line) : '#e6261f', px = v => v.toFixed(1) + 'px';
+  const col = item && item.leg ? productColor(item.leg.line) : RE_COL, px = v => v.toFixed(1) + 'px';
   for (const o of lay.st) {
     const nm = o.x.stop.name, [dx, dy] = o.shift || [0, 0], moved = dx || dy;
     put(o.ll, `<div class="sn" style="--c:${col}">${moved || !o.shift ? '<i class="dot" aria-hidden="true"></i>' : ''}${moved ? lineSvg([dx, dy, 0, 0], col, false) : ''}${o.shift ? `<i class="${o.end ? 'end' : ''}" style="margin:${px(dy)} 0 0 ${px(dx)}">${o.n}</i>` : ''}${o.lab ? `<b style="left:${px(o.lab.l)};top:${px(o.lab.t)};width:${o.w}px">${esc(nm)}</b>` : ''}</div>`, o.end ? 400 : 300,
@@ -2020,7 +2027,7 @@ function renderStops(item) {
   else if (p) now = `<li class="nowrow">${L('Already past your station', 'Schon an deinem Ziel vorbei', 'നിങ്ങളുടെ സ്റ്റേഷൻ കഴിഞ്ഞു')}</li>`;
   const row = k => { const x = k.x, passed = depT(x) <= Date.now() && !(p && p.kind === 'at' && p.i === k.i); const tag = k.i === o ? L('get on', 'Einstieg', 'കയറുക') : k.i === z ? L('get off', 'Ausstieg', 'ഇറങ്ങുക') : '';
     return `<li class="${k.end ? 'end' : ''} ${passed ? 'past' : ''}"><button type="button" data-sll="${k.ll.join(',')}"><span class="no">${k.n}</span><span>${esc(x.stop.name)}${tag ? ` · ${tag}` : ''}${x.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}</span><span class="tm">${fmt(x.plannedArrival || x.plannedDeparture)}${late(x.arrivalDelay ?? x.departureDelay)}${passed || x.cancelled ? '' : `<small>${inTxt(isNaN(arrT(x)) ? depT(x) : arrT(x))}</small>`}</span></button></li>`; };
-  box.style.setProperty('--c', col);
+  box.style.setProperty('--c', col); box.style.setProperty('--ci', inkOn(col));
   box.innerHTML = `<h3>${esc(item.leg.line.name)} ${esc(item.leg.line.fahrtNr || '')} → ${esc(destOf(item.leg, item.trip))}</h3><ol>${after < 0 ? now : ''}${list.map(k => row(k) + (k.i === after ? now : '')).join('')}</ol>`;
   box.hidden = false;
 }
@@ -2037,7 +2044,7 @@ function drawOthers(quick) {
   const lay = layoutMap(mine, all); drawStations(mine, lay); if (!lay) for (const o of all) o.off = true;
   for (const o of all) {
     const [sx, sy] = o.shift || [0, 0], l = o.lab, px = v => v.toFixed(1) + 'px';
-    const html = `<div class="ot" style="--c:${o.col}">${o.off ? '' : `${sx || sy ? '<i class="kd" style="left:-4px;top:-4px;width:8px;height:8px;border-width:2px;background:var(--c)"></i>' + lineSvg([sx, sy, 0, 0], o.col, false) : ''}<div style="position:absolute;left:${px(sx)};top:${px(sy)}">${l && l.line ? lineSvg(l.line, o.col) : ''}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${l ? ` style="left:${px(l.l)};top:${px(l.t)};width:${o.w}px"` : ' hidden'}>${esc(o.no)}<small>${esc(o.to)}</small></span></div>`}</div>`;
+    const html = `<div class="ot" style="--c:${o.col};--ci:${inkOn(o.col)}">${o.off ? '' : `${sx || sy ? '<i class="kd" style="left:-4px;top:-4px;width:8px;height:8px;border-width:2px;background:var(--c)"></i>' + lineSvg([sx, sy, 0, 0], o.col, false) : ''}<div style="position:absolute;left:${px(sx)};top:${px(sy)}">${l && l.line ? lineSvg(l.line, o.col) : ''}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${l ? ` style="left:${px(l.l)};top:${px(l.t)};width:${o.w}px"` : ' hidden'}>${esc(o.no)}<small>${esc(o.to)}</small></span></div>`}</div>`;
     const m = LL().marker(o.p.ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: o.sel ? 1100 : 700}).addTo(L_other);
     if (!o.sel) m.on('click', () => pickOther(o.key));
     others.push({m, o});
@@ -2069,6 +2076,7 @@ function drawSel(fit) {
   const col = productColor(item.leg.line);
   const g = segStops(item), idle = g.p && g.p.kind === 'before';
   if (pts.length > 1) LL().polyline(trackPath(item.leg.line, pts), {color: col, weight: 3, opacity: .55}).addTo(L_route);
+  if (g.list.length > 1) LL().polyline(trackPath(item.leg.line, g.list.map(o => o.ll)), {color: col === RE_COL ? '#111418' : '#fff', weight: 9, opacity: .8}).addTo(L_route);
   if (g.list.length > 1) LL().polyline(trackPath(item.leg.line, g.list.map(o => o.ll)), {color: col, weight: 6, opacity: .95}).addTo(L_route);
   s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
@@ -2205,7 +2213,7 @@ function renderBoard() {
       const line = x.dir !== 'work' ? '' : !x.at.fang ? L('Ends in Erkner. Change there for Fangschleuse.', 'Endet in Erkner. Dort nach Fangschleuse umsteigen.', 'Erkner-ൽ അവസാനിക്കും. Fangschleuse-ലേക്ക് അവിടെ മാറിക്കയറുക.') : bus ? `Tesla ${esc(bus.line)} <b>${clock(bus.dep)}</b> → ${esc(myStop)} <b>${clock(bus.arr)}</b>` : L('No Tesla bus saved after this train.', 'Kein Tesla-Bus nach diesem Zug gespeichert.', 'ഈ ട്രെയിനിന് ശേഷം Tesla ബസ് സേവ് ചെയ്തിട്ടില്ല.');
       act = `<div class="act">${line}<div class="btns"><button type="button" data-bmap>${L('Show on map', 'Auf Karte zeigen', 'മാപ്പിൽ കാണിക്കുക')}</button><button type="button" data-bwake class="${wake && wake.key === key ? 'on' : ''}">${L("I'm on this train · wake me", 'Bin im Zug · wecken', 'ഞാൻ ഈ ട്രെയിനിലാണ് · ഉണർത്തുക')}</button></div></div>`;
     }
-    return `<div class="bd${on ? ' on' : ''}${x.cancelled ? ' x' : ''}" style="--c:${productColor(x.line)}"><button type="button" data-row="${esc(key)}" aria-pressed="${on}"><span class="hd"><span class="ln" style="background:${productColor(x.line)}">${esc(x.line.name)}</span><span class="to">${esc(x.line.fahrtNr || '')} → ${esc(x.to)}</span>${bad}</span><span class="st">${cells}</span>${tr && !x.cancelled ? `<span class="wh">${esc(trainStatus({trip: tr, leg: l}).text)}</span>` : ''}</button>${act}</div>`;
+    return `<div class="bd${on ? ' on' : ''}${x.cancelled ? ' x' : ''}" style="--c:${productColor(x.line)}"><button type="button" data-row="${esc(key)}" aria-pressed="${on}"><span class="hd"><span class="ln" style="${lnStyle(x.line)}">${esc(x.line.name)}</span><span class="to">${esc(x.line.fahrtNr || '')} → ${esc(x.to)}</span>${bad}</span><span class="st">${cells}</span>${tr && !x.cancelled ? `<span class="wh">${esc(trainStatus({trip: tr, leg: l}).text)}</span>` : ''}</button>${act}</div>`;
   }).join('') || (board.ts ? `<p class="empty">${L('No trains in the next 90 minutes.', 'Keine Züge in den nächsten 90 Minuten.', 'അടുത്ത 90 മിനിറ്റിൽ ട്രെയിനില്ല.')}</p>` : '');
 }
 async function pickRow(key) {

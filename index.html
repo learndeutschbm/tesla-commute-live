@@ -153,7 +153,7 @@ body.m-shift #trainsSec{display:none}
 .srcs .ok{background:var(--okbg);color:var(--ok)}.srcs .bad{background:var(--badbg);color:var(--bad)}
 .ot{position:relative;width:0;height:0}
 .ar{flex:none;width:28px;height:28px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);display:grid;place-items:center}
-.ot .ar{position:absolute;left:-14px;top:-14px}
+.ot .ar{position:absolute;left:-14px;top:-14px;transform:scale(var(--ak,1))}
 .ot .lb{z-index:1;position:absolute;box-sizing:border-box;height:32px;background:var(--c);color:var(--ci,#fff);font:800 12px/1.15 Figtree,system-ui,sans-serif;padding:3px 7px;border-radius:8px;border:1px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;overflow:hidden}
 .ot .ld{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
 .ot .lb small{display:block;font-weight:600;font-size:10px}
@@ -953,12 +953,13 @@ function trainSvg(col, sbahn) {
     <path d="M11 10.6V19H4.6C5.8 15.6 8 12.4 11 10.6Z" fill="#101722"/><path d="M108.5 9.2H113.5C118 10.8 121.5 15 123.5 19H110Q108.5 19 108.500 17.500Z" fill="#101722"/><path d="M111 10.6h2.4c2.6 1.2 4.6 3.2 6 5.4z" fill="#6fa9c8" opacity=".75"/>${lamps(124.2, 21, 3.4)}`);
 }
 // the train's size follows the map: small for the whole route, close to its real length once you see the platforms
-const TRAIN_Z = [[8, .65], [10, .8], [12, 1], [14, 1.3], [16, 1.7], [17, 2.1], [18, 2.4]];
+const TRAIN_Z = [[9, .46], [10, .5], [11, .54], [12, .6], [13, .7], [14, .88], [15, 1.2], [16, 1.65], [17, 2.2], [18, 2.7]];
 function trainK() {
   const z = map ? map.getZoom() : 12, T = TRAIN_Z; if (z <= T[0][0]) return T[0][1];
   for (let i = 1; i < T.length; i++) if (z <= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return x + (y - x) * (z - a) / (b - a); }
   return T[T.length - 1][1];
 }
+const arrowK = () => Math.min(1.3, Math.max(.7, .5 + trainK() * .4)); // the round arrows of the other trains
 function poseTrain(p) {
   const el = trainM && trainM.getElement && trainM.getElement(), t0 = el && el.querySelector('.train');
   if (!t0) return;
@@ -1917,7 +1918,7 @@ function layoutMap(item, trains) {
   // a text label: tries places around its point, nearest first
   const place = (key, q, w, h, own, first = 2) => {
     const old = layMem[key]; let best = null, bs = Infinity;
-    for (const soft of key[0] === 't' ? [false, true] : [false]) { // only a train's line may pass a number, and only if there is no other way
+    for (const soft of key.startsWith('tme') ? [false, true] : [false]) { // only my own train's line may pass a number, and only if there is no other way
       for (const d of [first, first + 8, first + 18, first + 32, first + 50, first + 74, first + 104, first + 140]) for (let i = 0; i < 24; i++) {
         const c = Math.cos(i * Math.PI / 12), n = Math.sin(i * Math.PI / 12), far = d + own.r + Math.min(Math.abs(w / 2 / (c || 1e-6)), Math.abs(h / 2 / (n || 1e-6)));
         const x = c * far, y = n * far, b = boxAt(q[0] + x, q[1] + y, w, h);
@@ -1952,8 +1953,8 @@ function layoutMap(item, trains) {
   // 2) the other trains
   for (const m of all) {
     if (m.o.sel) continue;
-    m.o.shift = inside(m.q) ? pin(m.q, 15) : null; m.o.off = !m.o.shift; if (m.o.off) continue;
-    const c = [m.q[0] + m.o.shift[0], m.q[1] + m.o.shift[1]]; m.own = {b: [boxAt(c[0], c[1], 30, 30)], r: 15}; m.c = c; solid.push(m.own.b[0]); if (m.o.shift[0] || m.o.shift[1]) lines.push([c, m.q]);
+    m.o.shift = inside(m.q) ? pin(m.q, 15 * arrowK()) : null; m.o.off = !m.o.shift; if (m.o.off) continue;
+    const c = [m.q[0] + m.o.shift[0], m.q[1] + m.o.shift[1]]; m.own = {b: [boxAt(c[0], c[1], 30 * arrowK(), 30 * arrowK())], r: 15 * arrowK()}; m.c = c; solid.push(m.own.b[0]); if (m.o.shift[0] || m.o.shift[1]) lines.push([c, m.q]);
   }
   // 3) station numbers, where I get on and off first
   const S = stops[st.base] || FIXED, g = item && item.trip ? segStops(item) : {list: []}, sts = g.list.map(o => ({...o, q: pt(o.ll)})).filter(o => inside(o.q));
@@ -2045,7 +2046,7 @@ function drawOthers(quick) {
   const lay = layoutMap(mine, all); drawStations(mine, lay); if (!lay) for (const o of all) o.off = true;
   for (const o of all) {
     const [sx, sy] = o.shift || [0, 0], l = o.lab, px = v => v.toFixed(1) + 'px';
-    const html = `<div class="ot" style="--c:${o.col};--ci:${inkOn(o.col)}">${o.off ? '' : `${sx || sy ? '<i class="kd" style="left:-4px;top:-4px;width:8px;height:8px;border-width:2px;background:var(--c)"></i>' + lineSvg([sx, sy, 0, 0], o.col, false) : ''}<div style="position:absolute;left:${px(sx)};top:${px(sy)}">${l && l.line ? lineSvg(l.line, o.col) : ''}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${l ? ` style="left:${px(l.l)};top:${px(l.t)};width:${o.w}px"` : ' hidden'}>${esc(o.no)}<small>${esc(o.to)}</small></span></div>`}</div>`;
+    const html = `<div class="ot" style="--c:${o.col};--ci:${inkOn(o.col)};--ak:${arrowK().toFixed(2)}">${o.off ? '' : `${sx || sy ? '<i class="kd" style="left:-4px;top:-4px;width:8px;height:8px;border-width:2px;background:var(--c)"></i>' + lineSvg([sx, sy, 0, 0], o.col, false) : ''}<div style="position:absolute;left:${px(sx)};top:${px(sy)}">${l && l.line ? lineSvg(l.line, o.col) : ''}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${l ? ` style="left:${px(l.l)};top:${px(l.t)};width:${o.w}px"` : ' hidden'}>${esc(o.no)}<small>${esc(o.to)}</small></span></div>`}</div>`;
     const m = LL().marker(o.p.ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: o.sel ? 1100 : 700}).addTo(L_other);
     if (!o.sel) m.on('click', () => pickOther(o.key));
     others.push({m, o});

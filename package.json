@@ -1,0 +1,7 @@
+{
+  "name": "tesla-commute-live",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "dependencies": {"@vercel/queue": "0.12.1"}
+}

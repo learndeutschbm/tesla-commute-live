@@ -9,7 +9,7 @@ A live web app for commuting between Berlin (Ostkreuz, or wherever you are) and 
 - **Install app**: adds it to your home screen (Android/Chrome: Install button; iPhone: Share → Add to Home Screen)
 - Refreshes every 45 seconds
 
-Data: public VBB feed `v6.vbb.transport.rest` (free, no key, 100 requests/minute), falling back to `v6.db.transport.rest`. Tesla's own shift buses only appear if they are in the public VBB timetable.
+Data: public VBB feed `v6.vbb.transport.rest` (free, no key, 100 requests/minute), falling back to `v6.bvg.transport.rest` and `v6.db.transport.rest`. Tesla's own shift buses only appear if they are in the public VBB timetable.
 
 ## Put it online with GitHub + Vercel (free)
 
@@ -28,4 +28,7 @@ Every time you change a file on GitHub, Vercel redeploys automatically and the i
 | `manifest.webmanifest` | App name, colours and icons for installing |
 | `sw.js` | Service worker: makes it installable and opens offline (live data always comes fresh from the network) |
 | `icons/` | App icons |
+| `api/alerts.js` | Takes alerts from the phone and keeps each one in a Vercel queue until its time |
+| `api/push.js` | Called by the queue: checks the train once more, then sends the alert |
+| `lib/alerts.js` | Rules shared by both. Alert texts are encrypted on the phone; there is no database |
 | `vercel.json` | Makes sure the service worker always updates |

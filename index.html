@@ -260,8 +260,8 @@ details.fold h2{font-size:18px;margin:0}
 
 <style>
 #mapBox{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--surf2)}
-#map{height:300px}
-@media (min-width:700px){#map{height:380px}}
+#map{height:360px}
+@media (min-width:700px){#map{height:420px}}
 #mapNote{position:absolute;left:10px;bottom:10px;z-index:500;background:var(--surf);color:var(--ink);font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.2);max-width:calc(100% - 120px)}
 #recenter{position:absolute;right:10px;bottom:10px;z-index:500;min-height:40px;padding:0 14px;border-radius:999px;border:0;background:var(--surf);color:var(--ink);font-weight:800;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .leaflet-container{font-family:inherit;background:var(--surf2)}
@@ -278,7 +278,11 @@ details.fold h2{font-size:18px;margin:0}
 .leaflet-tooltip.key{font:700 12px Figtree,system-ui,sans-serif;padding:2px 6px}
 .leaflet-tooltip.shut{background:#111827;color:#fff;border-color:#111827}
 #map.far .leaflet-tooltip.near{display:none}
-#map .ot .ld{z-index:0}
+#map .ld{z-index:0}
+.ld{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.kd{position:absolute;box-sizing:border-box;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.kl{position:absolute;box-sizing:border-box;height:20px;padding:0 7px;border-radius:6px;background:#fff;color:#111418;font:700 12px/20px Figtree,system-ui,sans-serif;white-space:nowrap;text-align:center;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.kl.bus{color:#fff;font-weight:800;border-radius:999px}
 .sn{position:relative;width:0;height:0}
 .sn i{position:absolute;left:-10px;top:-10px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid var(--c);color:#111418;font:800 11px/16px Figtree,system-ui,sans-serif;text-align:center}
 .sn i.end{background:#111418;color:#fff;border-color:#fff;box-shadow:0 0 0 1px #111418}
@@ -1734,9 +1738,11 @@ function initMap() {
   }).addTo(map);
   // once the person pans or zooms, the map stays where they put it until they tap Center
   const mine = () => { st.userMoved = true; };
+  const dn = () => { st.touch = Date.now(); };
+  for (const ev of ['pointerdown', 'pointermove', 'touchmove', 'pointerup']) $('map').addEventListener(ev, dn, {passive: true});
   for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('map').addEventListener(ev, mine, {passive: true});
   const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
-  map.on('zoomend', near); map.on('moveend', drawOthers); near();
+  map.on('zoomend', near); map.on('moveend', () => drawOthers(true)); near();
   L_base = window.L.layerGroup().addTo(map); drawBase();
   L_route = window.L.layerGroup().addTo(map);
   L_keys = window.L.layerGroup().addTo(map);
@@ -1761,24 +1767,6 @@ function drawKeys(S) {
     const a = [S.fang.lat, S.fang.lon], b = FACTORY;
     LL().polyline([a, b], {color: '#111418', weight: 5, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
     LL().polyline([a, b], {color: '#fff', weight: 2, opacity: .9, dashArray: '2 10', lineCap: 'round'}).addTo(L_keys);
-    LL().circleMarker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {radius: 1, opacity: 0, fillOpacity: 0})
-      .bindTooltip('Tesla shuttle M1–M3', {permanent: true, direction: 'right', className: 'key near shut', offset: [6, 0]}).addTo(L_keys);
-    LL().circleMarker(b, {radius: 9, color: '#fff', weight: 3, fillColor: '#e6261f', fillOpacity: 1})
-      .bindTooltip('Tesla Gigafactory', {permanent: true, direction: 'bottom', className: 'key', offset: [0, 8]}).addTo(L_keys);
-    const n = busNow();
-    if (n) {
-      // place the bus along the dashed line by how far through its ride it is
-      const f = Math.min(1, Math.max(0, (Date.now() - n.dep) / (n.arr - n.dep))), g = st.reversed ? 1 - f : f;
-      LL().marker([a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g], {icon: LL().divIcon({className: '', html: `<div class="trainpin" style="background:${busColor(n.line)}">${esc(n.line.split('+')[0])}</div>`, iconSize: [40, 26], iconAnchor: [20, 30]}), zIndexOffset: 900}).bindTooltip(`${esc(n.line)} ${clock(n.dep)} → ${clock(n.arr)}`).addTo(L_keys);
-    }
-  }
-  const keys = [['erk', S.erk, PLACES.erk.label, true], ['fang', S.fang, PLACES.fang.label, true]];
-  const home = cfg.home && cfg.home.lat ? cfg.home : S.osk;
-  if (home) keys.unshift(['home', home, cfg.home ? cfg.home.name : PLACES.osk.label, false]);
-  for (const [, s, label, near] of keys) {
-    if (!s || !s.lat) continue;
-    LL().circleMarker([s.lat, s.lon], {radius: 7, color: '#111418', weight: 3, fillColor: '#fff', fillOpacity: 1})
-      .bindTooltip(esc(label), {permanent: true, direction: 'top', className: near ? 'key near' : 'key', offset: [0, -6]}).addTo(L_keys);
   }
 }
 
@@ -1826,50 +1814,6 @@ function otherTrains() {
   return out;
 }
 const destOf = (leg, trip) => (trip && trip.destination && trip.destination.name) || niceName(leg.direction);
-// put every label where it covers the least: other labels, trains, stations or the map edge
-function placeLabels(list) {
-  const size = map.getSize ? map.getSize() : null, boxes = [];
-  const hit = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-  const pt = ll => map.latLngToContainerPoint(ll);
-  if (size) {
-    for (const x of list) { const q = pt(x.p.ll), n = x.sel ? 34 : 15; boxes.push([q.x - n, q.y - n / 1.4, q.x + n, q.y + n / 1.4]); }
-    const S = stops[st.base] || FIXED, h = cfg.home && cfg.home.lat ? cfg.home : S.osk;
-    for (const k of [h, S.fang]) if (k && k.lat) { const q = pt([k.lat, k.lon]); boxes.push([q.x - 40, q.y - 38, q.x + 40, q.y + 9]); }
-    if (S.erk && S.erk.lat && !$('map').classList.contains('far')) { const q = pt([S.erk.lat, S.erk.lon]); boxes.push([q.x - 28, q.y - 34, q.x + 28, q.y + 9]); }
-    { const q = pt(FACTORY); boxes.push([q.x - 62, q.y - 12, q.x + 62, q.y + 34]); }
-    boxes.push([size.x - 48, 0, size.x, 80], [0, size.y - 48, size.x, size.y]);
-  }
-  const lbs = [], lines = [];
-  const from = (q, b) => [Math.min(b[2] - 8, Math.max(b[0] + 8, q.x)), Math.min(b[3], Math.max(b[1], q.y))];
-  const crosses = (a, z, b) => { for (let i = 1; i < 12; i++) { const x = a[0] + (z[0] - a[0]) * i / 12, y = a[1] + (z[1] - a[1]) * i / 12; if (x > b[0] && x < b[2] && y > b[1] && y < b[3]) return 1; } return 0; };
-  for (const x of list) {
-    x.w = Math.round(18 + Math.max(x.no.length * 7.4, x.to.length * 5.6));
-    let best = [18, -16], bs = Infinity;
-    if (size) {
-      const q = pt(x.p.ll);
-      x.off = q.x < 0 || q.y < 0 || q.x > size.x || q.y > size.y; // outside the picture: it is still in the list below the map
-      if (x.off) { x.at = best; continue; }
-      for (const dy of [-52, 20, -16, -90, 58, -128, 96, -166, 134]) for (const dx of [-x.w / 2, 22, -x.w - 22, 60, -x.w - 60, 100, -x.w - 100]) {
-        const b = [q.x + dx, q.y + dy, q.x + dx + x.w, q.y + dy + 32];
-        const out = x.w * 32 - hit(b, [4, 4, size.x - 4, size.y - 4]);
-        const sc = boxes.reduce((n, o) => n + hit(b, o), 0) * 3 + lbs.reduce((n, o) => n + (hit(b, o) > 0 ? 60000 : 0), 0) + out * 20 + (lbs.reduce((n, o) => n + crosses(from(q, b), [q.x, q.y], o), 0) + lines.reduce((n, o) => n + crosses(o[0], o[1], b), 0)) * 9000 + (Math.abs(dy + 16) + Math.abs(dx + x.w / 2) / 4);
-        if (sc < bs) { bs = sc; best = [dx, dy]; }
-      }
-      const bb = [q.x + best[0], q.y + best[1], q.x + best[0] + x.w, q.y + best[1] + 32];
-      lines.push([from(q, bb), [q.x, q.y]]); lbs.push([q.x + best[0] - 3, q.y + best[1] - 3, q.x + best[0] + x.w + 3, q.y + best[1] + 35]);
-    }
-    x.at = best;
-  }
-  return {size, boxes, lbs, hit};
-}
-// small arrow line from a label back to its train
-function leader(o) {
-  const [l, tp] = o.at, x = Math.min(l + o.w - 8, Math.max(l + 8, 0)), y = Math.min(tp + 32, Math.max(tp, 0)), d = Math.hypot(x, y), gap = 16;
-  if (d < gap + 7) return '';
-  const ux = x / d, uy = y / d, hx = ux * gap, hy = uy * gap, bx = ux * (gap + 8), by = uy * (gap + 8);
-  const line = `M${x.toFixed(1)} ${y.toFixed(1)}L${bx.toFixed(1)} ${by.toFixed(1)}`, head = `M${hx.toFixed(1)} ${hy.toFixed(1)}L${(bx - uy * 5).toFixed(1)} ${(by + ux * 5).toFixed(1)}L${(bx + uy * 5).toFixed(1)} ${(by - ux * 5).toFixed(1)}Z`;
-  return `<svg class="ld"><path d="${line}" stroke="#fff" stroke-width="5"/><path d="${line}" stroke="${o.col}" stroke-width="2.5"/><path d="${head}" fill="${o.col}" stroke="#fff" stroke-width="1"/></svg>`;
-}
 // the stations that matter for my ride: from where the train is now (or where I get on) to where I get off
 function segStops(item) {
   const s = ((item && item.trip && item.trip.stopovers) || []).filter(x => x.stop && x.stop.location && x.stop.location.latitude);
@@ -1879,26 +1823,140 @@ function segStops(item) {
   const a = running ? Math.min(p.i, o) : o;
   return {s, p, o, z, a, running, list: s.slice(a, z + 1).map((x, k) => ({x, i: a + k, n: k + 1, ll: [x.stop.location.latitude, x.stop.location.longitude], end: a + k === o || a + k === z}))};
 }
-// numbers on the map; a station's name only where there is free space (all names are in the list below the map)
-function drawStations(item, ctx) {
-  if (!L_stn) return;
-  L_stn.clearLayers();
-  if (!item || !item.trip || !ctx || !ctx.size) return;
-  const {size, boxes, lbs, hit} = ctx, col = productColor(item.leg.line), g = segStops(item), far = $('map').classList.contains('far'), S = stops[st.base] || FIXED;
-  const pts = g.list.map(o => ({...o, q: map.latLngToContainerPoint(o.ll)})), shown = [];
-  for (const o of [...pts].sort((a, b) => b.end - a.end)) { o.dot = !o.end && shown.some(k => Math.hypot(k.q.x - o.q.x, k.q.y - o.q.y) < 19); if (!o.dot) shown.push(o); }
-  const taken = [...boxes, ...lbs, ...pts.map(o => { const n = o.dot ? 5 : 10; return [o.q.x - n, o.q.y - n, o.q.x + n, o.q.y + n]; })];
-  for (const o of [...pts].sort((a, b) => b.end - a.end)) {
-    const nm = o.x.stop.name, w = Math.round(12 + nm.length * 6.1); let at = null;
-    const keyed = (sameStop(o.x.stop, S.osk) && !(cfg.home && cfg.home.lat)) || (!far && (sameStop(o.x.stop, S.fang) || sameStop(o.x.stop, S.erk)));
-    if (!keyed && !o.dot) for (const [dx, dy] of [[-w / 2, 12], [-w / 2, -28], [13, -8], [-w - 13, -8], [10, 9], [-w - 10, 9], [10, -25], [-w - 10, -25]]) {
-      const b = [o.q.x + dx, o.q.y + dy, o.q.x + dx + w, o.q.y + dy + 16];
-      if (b[0] < 3 || b[1] < 3 || b[2] > size.x - 3 || b[3] > size.y - 3 || taken.some(k => hit(b, k) > 0)) continue;
-      at = [dx, dy]; taken.push(b); break;
-    }
-    LL().marker(o.ll, {icon: LL().divIcon({className: '', html: `<div class="sn" style="--c:${col}"><i class="${o.dot ? 'dot' : o.end ? 'end' : ''}">${o.dot ? '' : o.n}</i>${at ? `<b style="left:${at[0].toFixed(0)}px;top:${at[1]}px;width:${w}px">${esc(nm)}</b>` : ''}</div>`, iconSize: [0, 0]}), zIndexOffset: o.end ? 400 : 300})
-      .bindTooltip(`${o.n} · ${esc(nm)} · ${fmt(o.x.arrival || o.x.departure || o.x.plannedArrival || o.x.plannedDeparture)}`).addTo(L_stn);
+/* One layout for everything on the map. Trains stay on the rails; numbers, names and labels go only where the space is free.
+   Nothing may cover anything else: if there is no free place, a name is left out (it is in the list below the map). */
+const cv = document.createElement('canvas').getContext('2d');
+const textW = (txt, font) => { cv.font = `${font} Figtree, system-ui, sans-serif`; return cv.measureText(txt).width; };
+const cross = (a, b, g = 0) => a[0] < b[2] + g && b[0] < a[2] + g && a[1] < b[3] + g && b[1] < a[3] + g;
+const boxAt = (x, y, w, h) => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+// does the line a→z pass through box b?
+function lineHits(a, z, b, g = 0) {
+  let t0 = 0, t1 = 1; const d = [z[0] - a[0], z[1] - a[1]];
+  for (const k of [0, 1]) {
+    const lo = b[k] - g, hi = b[k + 2] + g;
+    if (Math.abs(d[k]) < 1e-9) { if (a[k] < lo || a[k] > hi) return false; continue; }
+    let u = (lo - a[k]) / d[k], v = (hi - a[k]) / d[k]; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
   }
+  return true;
+}
+const nearP = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 5;
+const linesMeet = (a, b, c, d) => { if (nearP(a, c) || nearP(a, d) || nearP(b, c) || nearP(b, d)) return false; const o = (p, q, w) => Math.sign((q[0] - p[0]) * (w[1] - p[1]) - (q[1] - p[1]) * (w[0] - p[0])); return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b); };
+const layMem = {}; // where a label was last time: it stays there while the place is still free
+function layoutMap(item, trains) {
+  const size = map.getSize ? map.getSize() : null; if (!size || !size.x) return null;
+  const pt = ll => { const q = map.latLngToContainerPoint(ll); return [q.x, q.y]; }, inside = q => q[0] > 4 && q[1] > 4 && q[0] < size.x - 4 && q[1] < size.y - 4;
+  const ui = [], solid = [], lab = [], lines = [], W = size.x, H = size.y;
+  const base = $('map').getBoundingClientRect();
+  for (const el of [...$('map').querySelectorAll('.leaflet-control-zoom, .leaflet-control-attribution'), $('mapNote'), $('recenter')]) { const c = el && el.getBoundingClientRect(); if (c && c.width) ui.push([c.left - base.left, c.top - base.top, c.right - base.left, c.bottom - base.top]); }
+  const free = (b, g = 2, own = null) => b[0] > 2 && b[1] > 2 && b[2] < W - 2 && b[3] < H - 2 && !ui.some(o => cross(b, o, g)) && !solid.some(o => (!own || !own.includes(o)) && cross(b, o, g)) && !lab.some(o => cross(b, o, g + 1)) && !lines.some(l => lineHits(l[0], l[1], b, 2));
+  const ring = [...Array(16)].map((_, i) => i * Math.PI / 8);
+  // a small thing with a fixed place: keep it there, or move it a little aside with a line to its real place
+  const pin = (q, r, own) => {
+    if (free(boxAt(q[0], q[1], 2 * r, 2 * r), 1, own)) return [0, 0];
+    for (const d of [r + 12, r + 20, r + 30, r + 42]) for (const w of ring) {
+      const x = q[0] + Math.cos(w) * d, y = q[1] + Math.sin(w) * d;
+      if (free(boxAt(x, y, 2 * r, 2 * r), 2) && !lines.some(l => linesMeet(l[0], l[1], q, [x, y])) && ![...solid, ...lab].some(o => (!own || !own.includes(o)) && lineHits([x, y], q, o) && !cross(boxAt(q[0], q[1], 2, 2), o))) return [x - q[0], y - q[1]];
+    }
+    return null;
+  };
+  // a text label: tries places around its point, nearest first
+  const place = (key, q, w, h, own, first = 2) => {
+    const old = layMem[key]; let best = null, bs = Infinity;
+    for (const soft of [false, true]) {
+      for (const d of [first, first + 8, first + 18, first + 32, first + 50, first + 74, first + 104, first + 140]) for (let i = 0; i < 24; i++) {
+        const c = Math.cos(i * Math.PI / 12), n = Math.sin(i * Math.PI / 12), far = d + own.r + Math.min(Math.abs(w / 2 / (c || 1e-6)), Math.abs(h / 2 / (n || 1e-6)));
+        const x = c * far, y = n * far, b = boxAt(q[0] + x, q[1] + y, w, h);
+        const cost = d * 1.5 + (Math.abs(n) > .9 || Math.abs(n) < .1 ? 0 : 4) + (old && Math.hypot(old[0] - x, old[1] - y) < 16 ? -14 : 0);
+        if (cost >= bs || !free(b, 2)) continue;
+        const s0 = [Math.min(b[2] - 6, Math.max(b[0] + 6, q[0])), Math.min(b[3] - 4, Math.max(b[1] + 4, q[1]))];
+        if (lab.some(o => lineHits(s0, q, o, 1)) || lines.some(l => linesMeet(l[0], l[1], s0, q))) continue;
+        if (!soft && solid.some(o => !own.b.includes(o) && lineHits(s0, q, o))) continue;
+        bs = cost; best = {x, y, b, s0};
+      }
+      if (best) break;
+    }
+    if (!best) { delete layMem[key]; return null; }
+    layMem[key] = [best.x, best.y];
+    // the line stops at the edge of the thing it points to
+    const L0 = Math.hypot(q[0] - best.s0[0], q[1] - best.s0[1]); let z = q;
+    for (let k = 0; k <= L0; k += 2) { const m = [best.s0[0] + (q[0] - best.s0[0]) * k / (L0 || 1), best.s0[1] + (q[1] - best.s0[1]) * k / (L0 || 1)]; if (own.b.some(o => cross(boxAt(m[0], m[1], 1, 1), o, 2))) { z = m; break; } }
+    const vis = [Math.min(best.b[2], Math.max(best.b[0], z[0])), Math.min(best.b[3], Math.max(best.b[1], z[1]))];
+    const show = Math.hypot(z[0] - vis[0], z[1] - vis[1]) > 9;
+    lab.push(best.b); if (show) lines.push([vis, z]);
+    return {l: best.b[0] - q[0], t: best.b[1] - q[1], line: show ? [best.s0[0] - q[0], best.s0[1] - q[1], z[0] - q[0], z[1] - q[1]] : null};
+  };
+  const out = {st: [], keys: []};
+  // 1) my train: its body is several boxes along the way it points
+  const sel = trains.find(o => o.sel), all = trains.map(o => ({o, q: pt(o.p.ll)}));
+  if (sel) {
+    const m = all.find(x => x.o === sel), a = heading(sel.p) * Math.PI / 180; m.own = {b: [], r: 16};
+    for (let k = -26; k <= 48; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k, m.q[1] + Math.sin(a) * k, 22, 22));
+    solid.push(...m.own.b);
+  }
+  // 2) the other trains
+  for (const m of all) {
+    if (m.o.sel) continue;
+    m.o.shift = inside(m.q) ? pin(m.q, 15) : null; m.o.off = !m.o.shift; if (m.o.off) continue;
+    const c = [m.q[0] + m.o.shift[0], m.q[1] + m.o.shift[1]]; m.own = {b: [boxAt(c[0], c[1], 30, 30)], r: 15}; m.c = c; solid.push(m.own.b[0]); if (m.o.shift[0] || m.o.shift[1]) lines.push([c, m.q]);
+  }
+  // 3) station numbers, where I get on and off first
+  const S = stops[st.base] || FIXED, g = item && item.trip ? segStops(item) : {list: []}, sts = g.list.map(o => ({...o, q: pt(o.ll)})).filter(o => inside(o.q));
+  for (const o of [...sts].sort((a, b) => b.end - a.end)) {
+    o.shift = pin(o.q, 10);
+    if (o.shift) { const c = [o.q[0] + o.shift[0], o.q[1] + o.shift[1]], b = boxAt(c[0], c[1], 20, 20); solid.push(b); o.own = {b: [b], r: 10}; o.c = c; if (o.shift[0] || o.shift[1]) lines.push([c, o.q]); }
+    out.st.push(o);
+  }
+  // 4) fixed places: home, stations that have no number, the factory, the shuttle bus
+  const home = cfg.home && cfg.home.lat ? cfg.home : null, short = x => x.length > 24 ? x.slice(0, 23) + '…' : x, keys = [];
+  const key = (id, ll, name, r, col, cls) => { if (ll && ll[0]) keys.push({id, ll, q: pt(ll), name, r, col, cls}); };
+  const n = busNow();
+  if (S.fang && S.fang.lat && n) { const f = Math.min(1, Math.max(0, (Date.now() - n.dep) / (n.arr - n.dep))), k = st.reversed ? 1 - f : f; key('bus', [S.fang.lat + (FACTORY[0] - S.fang.lat) * k, S.fang.lon + (FACTORY[1] - S.fang.lon) * k], n.line.split('+')[0].trim(), 7, busColor(n.line), 'bus'); }
+  if (home) key('home', [home.lat, home.lon], short(home.name || ''), 8, '#111418', '');
+  for (const id of ['osk', 'fang', 'erk']) if (S[id] && S[id].lat && !g.list.some(o => sameStop(o.x.stop, S[id]))) key(id, [S[id].lat, S[id].lon], PLACES[id].label, 8, '#111418', '');
+  key('fac', FACTORY, 'Tesla Gigafactory', 8, '#e6261f', '');
+  if (st.me) { const q = pt([st.me.lat, st.me.lon]); if (inside(q)) solid.push(boxAt(q[0], q[1], 24, 24)); }
+  for (const k of keys) {
+    if (!inside(k.q)) { k.gone = true; continue; }
+    const b = boxAt(k.q[0], k.q[1], 2 * k.r, 2 * k.r); k.dot = free(b, 1); k.own = {b: [b], r: k.dot ? k.r : 2}; if (k.dot) solid.push(b); else k.own.b = [boxAt(k.q[0], k.q[1], 4, 4)];
+  }
+  // 5) labels: my train, the other trains, bus, places, and last the station names
+  const nameSt = ends => { for (const o of out.st) {
+    if (!o.own || !!o.end !== ends) continue; const nm = o.x.stop.name; o.w = Math.ceil(12 + textW(nm, '700 11px'));
+    for (const d of [1, 5]) { for (const [ax, ay] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const b = boxAt(o.c[0] + ax * (o.w / 2 + (ay ? 4 : 11 + d)), o.c[1] + ay * (ax ? 17 + d : 19 + d), o.w, 16);
+      if (free(b, 1)) { o.lab = {l: b[0] - o.q[0], t: b[1] - o.q[1]}; lab.push(b); break; }
+    } if (o.lab) break; }
+  } };
+  if (!sel || !inside(pt(sel.p.ll))) nameSt(true);
+  for (const m of all) {
+    const o = m.o; if (o.sel && !inside(m.q)) { o.off = true; continue; } if (o.off) continue;
+    o.w = Math.ceil(18 + Math.max(textW(o.no, '800 12px'), textW(o.to, '600 10px')));
+    const c = m.c || m.q, at = place('t' + o.key + o.no, c, o.w, 32, m.own, 3);
+    o.lab = at;
+    if (o.sel) nameSt(true); // then the stations where I get on and off, before the other trains
+  }
+  for (const k of keys) { if (k.gone) continue; k.w = Math.ceil(16 + textW(k.name, k.cls ? '800 12px' : '700 12px')); k.lab = place('k' + k.id, k.q, k.w, 20, k.own); }
+  nameSt(false);
+  out.keys = keys.filter(k => !k.gone);
+  return out;
+}
+// a line from a label (x0,y0) to the thing it names, with an arrow head when there is room
+function lineSvg([x0, y0, x1, y1], col, head = true) {
+  const d = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / (d || 1), uy = (y1 - y0) / (d || 1), f = v => v.toFixed(1), hd = head && d > 12, bx = hd ? x1 - ux * 8 : x1, by = hd ? y1 - uy * 8 : y1, l = `M${f(x0)} ${f(y0)}L${f(bx)} ${f(by)}`;
+  return `<svg class="ld"><path d="${l}" stroke="#fff" stroke-width="3.6"/><path d="${l}" stroke="${col}" stroke-width="1.8"/>${hd ? `<path d="M${f(x1)} ${f(y1)}L${f(bx - uy * 4.5)} ${f(by + ux * 4.5)}L${f(bx + uy * 4.5)} ${f(by - ux * 4.5)}Z" fill="${col}" stroke="#fff" stroke-width="1"/>` : ''}</svg>`;
+}
+function drawStations(item, lay) {
+  if (!L_stn) return;
+  L_stn.clearLayers(); if (!lay) return;
+  const put = (ll, html, z, tip) => { const m = LL().marker(ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: z}); if (tip) m.bindTooltip(tip); m.addTo(L_stn); };
+  const col = item && item.leg ? productColor(item.leg.line) : '#e6261f', px = v => v.toFixed(1) + 'px';
+  for (const o of lay.st) {
+    const nm = o.x.stop.name, [dx, dy] = o.shift || [0, 0], moved = dx || dy;
+    put(o.ll, `<div class="sn" style="--c:${col}">${moved || !o.shift ? '<i class="dot" aria-hidden="true"></i>' : ''}${moved ? lineSvg([dx, dy, 0, 0], col, false) : ''}${o.shift ? `<i class="${o.end ? 'end' : ''}" style="margin:${px(dy)} 0 0 ${px(dx)}">${o.n}</i>` : ''}${o.lab ? `<b style="left:${px(o.lab.l)};top:${px(o.lab.t)};width:${o.w}px">${esc(nm)}</b>` : ''}</div>`, o.end ? 400 : 300,
+      `${o.n} · ${esc(nm)} · ${fmt(o.x.arrival || o.x.departure || o.x.plannedArrival || o.x.plannedDeparture)}`);
+  }
+  for (const k of lay.keys) put(k.ll, `<div class="sn">${k.lab && k.lab.line ? lineSvg(k.lab.line, k.cls ? k.col : '#111418') : ''}${k.dot ? `<span class="kd" style="left:${-k.r}px;top:${-k.r}px;width:${2 * k.r}px;height:${2 * k.r}px;background:${k.col}"></span>` : ''}${k.lab ? `<span class="kl ${k.cls}" style="left:${px(k.lab.l)};top:${px(k.lab.t)};width:${k.w}px${k.cls ? `;background:${k.col}` : ''}">${esc(k.name)}</span>` : ''}</div>`, k.cls ? 500 : 200);
 }
 function renderStops(item) {
   const box = $('stopline'), g = segStops(item);
@@ -1921,21 +1979,23 @@ function renderStops(item) {
 }
 $('stopline').addEventListener('click', e => { const b = e.target.closest('[data-sll]'); if (b && map) { st.userMoved = true; st.follow = false; map.setView(b.dataset.sll.split(',').map(Number), Math.max(map.getZoom(), 13), {animate: true}); showMap(); } });
 const arrowSvg = p => `<span class="ar"><svg viewBox="0 0 20 20" width="16" height="16" style="transform:rotate(${heading(p).toFixed(0)}deg)"><path d="M2 8h8V4l8 6-8 6v-4H2z" fill="#fff"/></svg></span>`;
-function drawOthers() {
+function drawOthers(quick) {
   if (!map || !L_other) return;
   L_other.clearLayers(); others = [];
   const mine0 = selItem(), list = otherTrains(), taken = new Set(list.map(o => otCol[o.key]).filter(Boolean));
   list.forEach((o, n) => { if (!otCol[o.key]) { const pal = palette(o), mc = productColor(mine0 && mine0.leg && mine0.leg.line); otCol[o.key] = pal.find(c => !taken.has(c) && c !== mc) || pal[n % 4]; taken.add(otCol[o.key]); } o.col = otCol[o.key]; });
   const mine = selItem();
-  const all = [...(mine && mine.trip && mine.leg && mine.leg.line && trainM ? [{sel: true, leg: mine.leg, trip: mine.trip, col: productColor(mine.leg.line)}] : []), ...list].filter(o => (o.p = trainPose(o.trip)));
+  const all = [...(mine && mine.trip && mine.leg && mine.leg.line && trainM ? [{sel: true, key: 'me', leg: mine.leg, trip: mine.trip, col: productColor(mine.leg.line)}] : []), ...list].filter(o => (o.p = trainPose(o.trip)));
   for (const o of all) { o.no = `${o.leg.line.name} ${o.leg.line.fahrtNr || ''}`.trim(); o.to = '→ ' + destOf(o.leg, o.trip); }
-  drawStations(mine, placeLabels(all));
+  const lay = layoutMap(mine, all); drawStations(mine, lay); if (!lay) for (const o of all) o.off = true;
   for (const o of all) {
-    const html = `<div class="ot" style="--c:${o.col}">${o.off ? '' : leader(o)}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${o.off ? ' hidden' : ''} style="left:${o.at[0].toFixed(0)}px;top:${o.at[1]}px;width:${o.w}px">${esc(o.no)}<small>${esc(o.to)}</small></span></div>`;
+    const [sx, sy] = o.shift || [0, 0], l = o.lab, px = v => v.toFixed(1) + 'px';
+    const html = `<div class="ot" style="--c:${o.col}">${o.off ? '' : `${sx || sy ? '<i class="kd" style="left:-4px;top:-4px;width:8px;height:8px;border-width:2px;background:var(--c)"></i>' + lineSvg([sx, sy, 0, 0], o.col, false) : ''}<div style="position:absolute;left:${px(sx)};top:${px(sy)}">${l && l.line ? lineSvg(l.line, o.col) : ''}${o.sel ? '' : arrowSvg(o.p)}<span class="lb"${l ? ` style="left:${px(l.l)};top:${px(l.t)};width:${o.w}px"` : ' hidden'}>${esc(o.no)}<small>${esc(o.to)}</small></span></div>`}</div>`;
     const m = LL().marker(o.p.ll, {icon: LL().divIcon({className: '', html, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: o.sel ? 1100 : 700}).addTo(L_other);
     if (!o.sel) m.on('click', () => pickOther(o.key));
     others.push({m, o});
   }
+  if (quick === true) return; // only the map moved, the list stays
   $('others').innerHTML = all.filter(o => !o.sel).map(o => `<button type="button" data-ot="${esc(o.key)}" style="--c:${o.col}">${arrowSvg(o.p)}<span><b>${esc(o.no)}</b> ${esc(o.to)}<small>${esc(trainStatus(o).text)}</small><small>${esc(o.leg.origin && o.leg.origin.name)} <b>${fmt(o.leg.departure || o.leg.plannedDeparture)}</b>${late(o.leg.departureDelay)}</small></span></button>`).join('');
 }
 function pickOther(key) { const row = board.rows.find(x => rowKey(x) === key); if (row) st.picked = rowJourney(row); st.sel = key; st.manualSel = true; st.fitted = key; render(); drawSelected(false); }
@@ -1966,7 +2026,7 @@ function drawSel(fit) {
   s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
-  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line))}</div>`, iconSize: [80, 24], iconAnchor: [30, 12]}), zIndexOffset: 1000}).bindTooltip(esc(trainStatus(item).text)).addTo(map);
+  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line))}</div>`, iconSize: [80, 24], iconAnchor: [30, 12]}), zIndexOffset: 1000}).addTo(map);
   if (ll) poseTrain(trainPose(item.trip));
   showTrainInfo(item);
   if (fit && pts.length) {
@@ -2815,8 +2875,10 @@ setInterval(() => {
   for (const x of others) { const q = trainPose(x.o.trip); if (q) x.m.setLatLng(q.ll); }
   const it = selItem(), p = it && trainPose(it.trip);
   if (!p || !trainM) return;
-  trainM.setLatLng(p.ll); poseTrain(p);
-  if (tick++ % 5) return;
+  trainM.setLatLng(p.ll); poseTrain(p); tick++;
+  // trains move, so give the labels their free places again (not while a finger is on the map)
+  if (tick % (map.getZoom() >= 12 ? 1 : 3) === 0 && Date.now() - (st.touch || 0) > 1500 && !map._animatingZoom) drawOthers(true);
+  if (tick % 5) return;
   showTrainInfo(it);
   if (st.follow && !st.userMoved && segStops(it).running && map.getBounds && !map.getBounds().pad(-0.25).contains(p.ll)) map.panTo(p.ll, {animate: true});
 }, 1000);

@@ -317,6 +317,16 @@ details.fold h2{font-size:18px;margin:0}
 .bd .wh{display:block;margin-top:7px;font-size:13px;color:var(--mute)}
 .bd .act{padding:0 12px 12px;font-size:14px}.bd .act .btns{margin-top:8px}
 </style>
+<style>
+#sud{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
+#sud h2{font-size:18px;margin:0}
+#sud .r{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+#sud .r b.g{font-size:16px}
+#sud .cmp{font-size:14px;font-weight:700;color:var(--mute);margin-top:6px}#sud .cmp.up{color:var(--ok)}
+#sud .nt{font-size:13px;color:var(--mute);margin:4px 0 0}
+#sud .morebtn{margin-top:10px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surf2);color:var(--ink);font-weight:700}
+</style>
+<section id="sud" aria-labelledby="hSud" hidden></section>
 <details class="box fold" id="boardBox"><summary><h2 id="hBoard" data-t="board">Live on the route</h2></summary><div class="in">
   <div id="bdBar"><button type="button" id="bdWork" data-t="bdWork">To Fangschleuse</button><button type="button" id="bdHome" data-t="bdHome">To Ostkreuz</button></div>
   <div class="chips" id="bdKind"><button type="button" data-k="" data-t="bdAll">All</button><button type="button" data-k="RE">RE1</button><button type="button" data-k="S">S3</button></div>
@@ -402,6 +412,8 @@ details.fold h2{font-size:18px;margin:0}
         <small id="meInfo"></small></div>
       <label class="f"><span data-t="myStop">My stop in the factory</span>
         <select id="myStop"></select></label>
+      <label class="f"><span id="lSud">Walk from my stop to Tesla Süd (min)</span>
+        <input type="number" id="sudWalk" min="0" max="60" inputmode="numeric"></label>
     </div>
     <div class="group"><h3 data-t="gShift">My shift</h3>
       <label class="f"><span data-t="shift">My shift starts at</span>
@@ -609,7 +621,7 @@ const notified = store.json('tc-notified', {});
 const stops = {}; // base -> {key: {id, name, lat, lon}}
 
 /* ================= data ================= */
-const niceName = n => String(n || '').replace(/^(S\+U|S|U)\s+/, '').replace(/,?\s+Hauptbahnhof\b/, ' Hbf').replace(/,?\s+(Bhf|Bahnhof)\b/, '').replace(/,\s*$/, '').replace(/\s*\(Berlin\)/, '').replace(/^Grünheide,\s*/, '').replace(/ an der Havel/, '').trim();
+const niceName = n => String(n || '').replace(/^(S\+U|S|U)\s+/, '').replace(/,?\s+Hauptbahnhof\b/, ' Hbf').replace(/,?\s+(Bhf|Bahnhof)\b/, '').replace(/,\s*$/, '').replace(/\s*\(Berlin\)/, '').replace(/^Grünheide,\s*/, '').replace(/^Fangschleuse, (?=Tesla)/, '').replace(/ an der Havel/, '').trim();
 // clean stop names in API answers once, so every screen shows short names
 function tidy(x) {
   if (Array.isArray(x)) { for (const v of x) tidy(v); return x; }
@@ -2226,7 +2238,7 @@ async function refresh(auto) {
     if (st.plan && st.plan.j) for (const j of [st.plan.j, ...(st.plan.options || []).map(o => o.j)]) add(jMainLeg(j), jDep(j), 3);
     if (st.home && st.home.opts) for (const j of st.home.opts) add(jMainLeg(j), jDep(j), 2);
     const si = selItem(); if (si) add(si.leg, 0, 1); // the chosen train always, however late it leaves
-    let n = 0;
+    let n = 0; loadSud(base, S).catch(() => { if (st.sud && Date.now() - st.sud.ts > 5 * 60000) st.sud = null; }).then(() => { if (mineRun()) renderSud(); });
     await Promise.allSettled([...want].map(id => loadTrip(base, id).finally(() => up(70 + Math.round(++n / want.size * 25)))));
     if (!mineRun()) return;
     const tripOf = l => l && l.tripId && tripCache[l.tripId] ? tripCache[l.tripId].v : null;
@@ -2240,7 +2252,7 @@ async function refresh(auto) {
     render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); renderWake();
     try { drawKeys(S); drawSelected(!st.userMoved && st.fitted !== st.sel); drawMe(); } catch (e) { console.error('map', e); }
     st.fitted = st.sel;
-    checkAlerts(); saveCache(null, null); renderDays(); pushSync(base, S);
+    checkAlerts(); saveCache(null, null); renderDays(); renderSud(); pushSync(base, S);
     progress(null);
     $('status').textContent = `${L('Live', 'Live', 'തത്സമയം')} · ${srcName(base)} · ${L('updated', 'aktualisiert', 'പുതുക്കിയത്')} ${clock(Date.now())}`;
   } catch (err) {
@@ -2320,6 +2332,42 @@ function setNames(S) {
   $('fromName').textContent = st.reversed ? work : home;
   $('toName').textContent = (st.reversed ? home : work) + via;
 }
+
+/* ================= public buses at Tesla Süd: another way in and out ================= */
+cfg.sudWalk = +store.get('tc-sudwalk', '15');
+const sudWay = () => (st.reversed || homeFirst() ? 'home' : 'work') + '|' + st.mode;
+async function loadSud(base, S) {
+  if (!isLocal(base) || st.when) { st.sud = null; return; }
+  const way = sudWay(), home = way.startsWith('home'), w = cfg.sudWalk * 60000, at = {...S.tesla, name: 'Tesla Süd'}, now = Date.now();
+  const e = home ? {from: at, to: homePlace(S)} : {from: homePlace(S), to: at}, shift = st.mode === 'shift';
+  const end = shift && shiftEndTime(), start = shift && shiftTime();
+  const target = home ? Math.max(now, end && end > now - 3 * 3600000 ? end : now) + w : shift && start ? start - cfg.early * 60000 - w : now;
+  const js = ((await getJSON(journeysURL(base, e, `&${!home && shift && start ? 'arrival' : 'departure'}=${enc(new Date(target).toISOString())}`))).journeys || [])
+    .filter(j => !jCancelled(j) && jDep(j) > now - 60000 && Math.abs(jDep(j) - target) < 3.5 * 3600000 && j.legs.some(l => l.line && l.line.product === 'bus'));
+  st.sud = {way, target, ts: now, list: js.sort((a, b) => home || !(shift && start) ? jArr(a) - jArr(b) : jDep(b) - jDep(a)).slice(0, 4)};
+}
+function renderSud() {
+  const box = $('sud'), d = st.sud;
+  if (!d || d.way !== sudWay() || !d.list.length || st.stale) { box.hidden = true; return; }
+  const home = d.way.startsWith('home'), shift = d.way.endsWith('shift'), w = cfg.sudWalk, list = d.list.filter(j => jDep(j) > Date.now() - 60000); if (!list.length) { box.hidden = true; return; }
+  // the usual way, to compare with
+  let usual = NaN;
+  if (home && shift && st.home && st.home.opts && st.home.opts.length) usual = jArr(st.home.opts.find(j => jKey(j) === st.homePick) || st.home.opts[0]) + extraWalk() * 60000;
+  else if (!shift) { const f = st.items.find(x => jKey(x.j) === st.fast); if (f) usual = finalArr(f.j); }
+  const row = j => {
+    const go = home ? jDep(j) - w * 60000 : jDep(j) - extraWalk() * 60000, end = jArr(j) + (home ? extraWalk() : w) * 60000, diff = Math.round((end - usual) / 60000);
+    const spare = !home && shift && st.plan && st.plan.shiftMs ? Math.round((st.plan.shiftMs - end) / 60000) : NaN;
+    const cmp = !isNaN(spare) ? (spare < 0 ? '' : `<div class="cmp">${L(`At ${esc(myStop)} ${spare} min before your shift`, `${spare} Min. vor der Schicht an ${esc(myStop)}`, `ഷിഫ്റ്റിന് ${spare} മിനിറ്റ് മുമ്പ് ${esc(myStop)}-ൽ`)}</div>`)
+      : isNaN(diff) ? '' : `<div class="cmp${diff < 0 ? ' up' : ''}">${diff === 0 ? L('Same arrival as your usual way', 'Gleiche Ankunft wie dein üblicher Weg', 'പതിവ് വഴിയുടെ അതേ സമയം') : diff < 0 ? L(`${-diff} min faster than your usual way`, `${-diff} Min. schneller als dein üblicher Weg`, `പതിവ് വഴിയേക്കാൾ ${-diff} മിനിറ്റ് വേഗം`) : L(`${diff} min later than your usual way`, `${diff} Min. später als dein üblicher Weg`, `പതിവ് വഴിയേക്കാൾ ${diff} മിനിറ്റ് വൈകി`)}</div>`;
+    return `<div class="r"><b class="g">${home ? `${L('Leave', 'Los ab', 'പുറപ്പെടുക')} ${esc(myStop)} ${clock(go)}` : `${L('Leave home', 'Von zu Hause los', 'വീട്ടിൽ നിന്ന് ഇറങ്ങുക')} ${clock(go)}`}</b> · ${inTxt(go)}
+      ${chainHtml([...legSteps(j), chainStep(`<span class="ln" style="background:#374151">${home ? L('Home', 'Zuhause', 'വീട്') : esc(myStop)}</span>`, `~${clock(end)}`, home ? esc(homeName()) : `${w} min ${L('from Tesla Süd', 'ab Tesla Süd', 'Tesla Süd-ൽ നിന്ന്')}`)])}${cmp}</div>`;
+  };
+  box.innerHTML = `<h2 id="hSud">${home ? L('Public bus from Tesla Süd', 'Linienbus ab Tesla Süd', 'Tesla Süd-ൽ നിന്നുള്ള ബസ്') : L('Public bus to Tesla Süd', 'Linienbus bis Tesla Süd', 'Tesla Süd-ലേക്കുള്ള ബസ്')}</h2>
+    <p class="nt">${L(`Counts ${w} min between ${esc(myStop)} and Tesla Süd. Change it in Settings.`, `Rechnet ${w} Min. zwischen ${esc(myStop)} und Tesla Süd. In den Einstellungen änderbar.`, `${esc(myStop)}-നും Tesla Süd-നും ഇടയിൽ ${w} മിനിറ്റ് കണക്കാക്കുന്നു. സെറ്റിംഗ്സിൽ മാറ്റാം.`)}</p>
+    ${list.slice(0, st.more.sud ? 4 : 1).map(row).join('')}${list.length > 1 ? `<button type="button" class="morebtn" data-more="sud" aria-expanded="${!!st.more.sud}">${st.more.sud ? L('Show less', 'Weniger zeigen', 'ചുരുക്കുക') : L(`${list.length - 1} more`, `${list.length - 1} weitere`, `${list.length - 1} എണ്ണം കൂടി`)}</button>` : ''}`;
+  box.hidden = false;
+}
+$('sud').addEventListener('click', e => { toggleMore(e, renderSud); });
 
 /* ================= sections that fold ================= */
 const FOLD = ['boardBox', 'mapSec', 'shutBox'], openState = store.json('tc-open', {});
@@ -2461,6 +2509,7 @@ function fillSettings() {
   T('lPush', 'Alerts when the app is closed', 'Alarme bei geschlossener App', 'ആപ്പ് അടച്ചിരിക്കുമ്പോഴും അലേർട്ട്');
   T('lPushHelp', 'Leave 10 min / leave now, train cancelled or late, and the Tesla bus home. The text is encrypted; your server only sees the time and train number.', 'In 10 Min. / jetzt losgehen, Zug fällt aus oder verspätet, Tesla-Bus nach Hause. Der Text ist verschlüsselt; dein Server sieht nur Uhrzeit und Zugnummer.', 'പുറപ്പെടാൻ 10 മിനിറ്റ് / ഇപ്പോൾ, ട്രെയിൻ റദ്ദാക്കി അല്ലെങ്കിൽ വൈകുന്നു, വീട്ടിലേക്കുള്ള Tesla ബസ്. സന്ദേശം എൻക്രിപ്റ്റ് ചെയ്തതാണ്.');
   T('pushTest', 'Test in 1 minute', 'Test in 1 Minute', '1 മിനിറ്റിൽ ടെസ്റ്റ്'); pushInfo();
+  $('sudWalk').value = cfg.sudWalk; T('lSud', 'From my stop to the bus stop Tesla Süd (min)', 'Von meiner Haltestelle bis Tesla Süd (Min.)', 'എന്റെ സ്റ്റോപ്പിൽ നിന്ന് Tesla Süd വരെ (മിനിറ്റ്)');
   T('lOff', 'Days off and holidays', 'Freie Tage und Urlaub', 'അവധി ദിവസങ്ങൾ'); T('offAdd', 'Add days off', 'Freie Tage eintragen', 'അവധി ചേർക്കുക');
   T('lOffHelp', 'For one day, fill in only the first date. No plan and no alerts on these days.', 'Für einen Tag nur das erste Datum ausfüllen. An diesen Tagen gibt es keinen Plan und keine Alarme.', 'ഒരു ദിവസത്തിന് ആദ്യ തീയതി മാത്രം നൽകുക. ഈ ദിവസങ്ങളിൽ പ്ലാനും അലേർട്ടും ഇല്ല.');
   $('offList').innerHTML = [...cfg.off].sort().map(k => `<button type="button" data-offdel="${k}" aria-label="${L('Remove', 'Entfernen', 'നീക്കുക')} ${k}">${shortDay(keyDate(k))} ✕</button>`).join('');
@@ -2510,10 +2559,11 @@ function openSettings(show) {
 $('wakeBar').addEventListener('click', e => { if (e.target.id === 'wakeOff') clearWake(); });
 $('setBtn').addEventListener('click', () => openSettings($('settings').hidden));
 $('setClose').addEventListener('click', () => { openSettings(false); refresh(); });
-$('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderHome(); renderBanner(); setNames(stops[st.base]); });
+$('lang').addEventListener('change', e => { lang = e.target.value; store.set('tc-lang', lang); applyLang(); fillSettings(); render(); renderShuttle(); renderPlan(); renderHome(); renderSud(); renderBanner(); setNames(stops[st.base]); });
 $('homeWalk').addEventListener('change', e => { cfg.homeWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-homewalk', String(cfg.homeWalk)); });
 $('shift').addEventListener('change', e => { cfg.shift = e.target.value || ''; store.set('tc-shift', cfg.shift || null); });
 $('shiftEnd').addEventListener('change', e => { cfg.shiftEnd = e.target.value || ''; store.set('tc-shiftend', cfg.shiftEnd || null); });
+$('sudWalk').addEventListener('change', e => { cfg.sudWalk = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-sudwalk', String(cfg.sudWalk)); });
 $('early').addEventListener('change', e => { cfg.early = Math.max(0, Math.min(60, +e.target.value || 0)); store.set('tc-early', String(cfg.early)); });
 $('myStop').addEventListener('change', e => { myStop = e.target.value; store.set('tc-mystop', myStop); render(); renderShuttle(); });
 $('wakeOn').addEventListener('change', e => { cfg.wake = e.target.checked; store.set('tc-wakeon', cfg.wake ? '1' : '0'); });
@@ -2600,18 +2650,18 @@ function setMode(m) {
   if (m === 'shift' && homeFirst()) st.sel = jKey(st.home.opts[0]);
   else if (m === 'shift' && st.plan && st.plan.j) st.sel = jKey(st.plan.j);
   else if (st.items.length) st.sel = jKey(st.items[0].j);
-  render(); renderPlan(); renderHome(); drawSelected(true); st.fitted = st.sel;
+  render(); renderPlan(); renderHome(); renderSud(); drawSelected(true); st.fitted = st.sel;
   if (m === 'now') { $('status').scrollIntoView({block: 'nearest'}); }
 }
 $('modeNow').addEventListener('click', () => { setMode('now'); refresh(); });
-$('modeShift').addEventListener('click', () => setMode('shift'));
+$('modeShift').addEventListener('click', () => { setMode('shift'); refresh(); });
 function setDir(rev) {
   $('dirWork').setAttribute('aria-pressed', rev ? 'false' : 'true'); $('dirHome').setAttribute('aria-pressed', rev ? 'true' : 'false');
   board.dir = null;
   if (st.reversed === rev) return;
   st.reversed = rev; st.sel = null; st.items = []; st.userMoved = false; st.fitted = null;
   store.set('tc-rev', rev ? '1' : '0');
-  setNames(stops[st.base]); $('list').innerHTML = ''; renderShuttle(); refresh();
+  setNames(stops[st.base]); $('list').innerHTML = ''; renderShuttle(); renderSud(); refresh();
 }
 $('dirWork').addEventListener('click', () => { st.dirLock = Date.now() + 2 * 3600000; setDir(false); });
 $('dirHome').addEventListener('click', () => { st.dirLock = Date.now() + 2 * 3600000; setDir(true); });
@@ -2757,7 +2807,7 @@ renderBoard(); renderDays(); if ($('mapSec').open) mapOpened(); refresh(); wxLoa
 setInterval(() => { if (!document.hidden) { refresh(true); wxLoad(); } }, REFRESH_MS);
 window.addEventListener('online', () => refresh());
 // countdowns and alerts between data refreshes (alerts also run in the background while the app is open)
-setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); renderWake(); renderWx(); } checkAlerts(); checkWake(); }, 30000);
+setInterval(() => { if (!document.hidden) { if (st.items.length) render(); renderShuttle(); renderPlan(); renderWake(); renderWx(); renderSud(); } checkAlerts(); checkWake(); }, 30000);
 // glide the train along the line: position every second, text every 5 s
 let tick = 0;
 setInterval(() => {

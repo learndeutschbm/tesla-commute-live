@@ -121,6 +121,18 @@ body.m-shift #trainsSec{display:none}
 .opts{margin-top:14px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
 .opt{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 10px;border-radius:12px;margin-top:6px;background:rgba(255,255,255,.06)}
 .opt.me{box-shadow:inset 0 0 0 2px #7aa7ff}
+.opt[data-opt]{cursor:pointer}
+.opt .dtl{background:none;border:0;padding:0;min-height:40px;font-weight:700;color:#a9c5ff;display:inline-flex;align-items:center;gap:6px}
+.opt .dtl::after{content:'';width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}
+.opt .dtl[aria-expanded=true]::after{transform:rotate(-135deg) translate(-3px,-3px)}
+.plancard .dbox{flex-basis:100%;min-width:0;cursor:auto;background:var(--surf);color:var(--ink);border-radius:12px;padding:12px}
+.plancard .dbox ul,.plancard .dbox ol{margin-top:8px}
+.plancard .dbox small{opacity:1;color:var(--mute)}
+.plancard .dbox li{border-top-color:var(--line)}
+.plancard .dbox .d{color:var(--warn)}
+.plancard .dbox .btns button{background:var(--surf2);color:var(--ink);border:1px solid var(--line)}
+.plancard .dbox .btns button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.dbox .sum{font-weight:800}
 .opt small{display:block;opacity:.8;font-size:14px}
 .opt button{min-height:40px;padding:0 12px;border-radius:999px;font-weight:700}
 .plancard .d{color:#ffc94d}
@@ -1200,6 +1212,54 @@ async function buildPlan(base, S) {
   return {shiftMs, tr: busAfter(jArr(j)) || (late1 ? null : tr), needArr, j, leaveBy, broken, missesBus, earlier: earlier && !pickedOn && !late1, pickedOn, late1, options, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
 }
 
+// the Tesla bus for a train home: for the usual train the first one after the shift, for another train the last one that catches it
+function homeBus(j) {
+  const h = st.home, first = h && h.opts && h.opts[0];
+  if (h && h.tr && first && jKey(first) === jKey(j) && !st.homeShift) return h.tr;
+  return busHomeBy(jDep(j) - WALK_MIN * 60000) || (h && h.tr) || null;
+}
+// tap on a train in the shift plan: the whole trip, step by step
+const optOpen = {key: null, stops: false, load: false};
+const detailBtn = key => `<button type="button" class="dtl" data-dtl aria-expanded="${optOpen.key === key}">${optOpen.key === key ? L('Hide details', 'Details ausblenden', 'വിശദാംശങ്ങൾ മറയ്ക്കുക') : L('Details', 'Details', 'വിശദാംശങ്ങൾ')}</button>`;
+function detailHtml(j, key, home) {
+  if (optOpen.key !== key) return '';
+  const leg = jMainLeg(j), c = leg && leg.tripId && tripCache[leg.tripId], trip = c ? c.v : null;
+  const bus = home ? homeBus(j) : busAfter(jArr(j));
+  const busOk = bus && Math.abs(home ? jDep(j) - bus.arr : bus.dep - jArr(j)) < 3 * 3600000;
+  const walkLi = (m, to) => `<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg', 'നടത്തം')}</span><span>${dur(0, m * 60000)} ${L('to', 'nach', '→')} ${esc(to)}</span></li>`;
+  const waitLi = (ms, where) => ms >= 60000 ? `<li class="xfer"><span></span><span>${esc(where)} · <b>${dur(0, ms)}</b> ${L('until it leaves', 'bis zur Abfahrt', 'പുറപ്പെടാൻ')}</span></li>` : '';
+  const busLi = busOk ? `<li>${busTag(bus.line)}<span><b>${clock(bus.dep)}</b> ${home ? esc(myStop) : 'Tesla North'}<small>→ <b>${clock(bus.arr)}</b> ${home ? 'Tesla North' : esc(myStop)}${noteTxt(bus)}</small></span></li>`
+    : `<li>${M2TAG}<span>${L('No Tesla bus saved for this train', 'Kein Tesla-Bus für diesen Zug gespeichert', 'ഈ ട്രെയിനിന് Tesla ബസ് സേവ് ചെയ്തിട്ടില്ല')}</span></li>`;
+  const w = extraWalk(), start = home ? (busOk ? bus.dep : jDep(j)) : jDep(j) - w * 60000, end = home ? jArr(j) + w * 60000 : busOk ? bus.arr : jArr(j);
+  const steps = home ? busLi + (busOk ? waitLi(jDep(j) - bus.arr, L('At the station', 'Am Bahnhof', 'സ്റ്റേഷനിൽ')) : '') + j.legs.map(legHtml).join('') + (w ? walkLi(w, L('home', 'Hause', 'വീട്')) : '')
+    : (w ? walkLi(w, homeName()) : '') + j.legs.map(legHtml).join('') + (busOk ? waitLi(bus.dep - jArr(j), L('Tesla bus', 'Tesla-Bus', 'Tesla ബസ്')) : '') + busLi;
+  const pos = trip ? posText(trip, leg) : optOpen.load ? L('Loading live position…', 'Live-Position wird geladen…', 'തത്സമയ സ്ഥാനം ലോഡ് ചെയ്യുന്നു…') : L('No live position for this train yet', 'Noch keine Live-Position für diesen Zug', 'ഈ ട്രെയിനിന് ഇതുവരെ തത്സമയ സ്ഥാനമില്ല');
+  return `<div class="dbox" data-dbox><div class="sum">${clock(start)} → ${clock(end)} · ${dur(start, end)}</div>
+    <div class="pos">${pos}</div><ul class="legs">${steps}</ul>
+    <div class="btns"><button type="button" data-dmap class="on">${L('Show on map', 'Auf Karte zeigen', 'മാപ്പിൽ കാണിക്കുക')}</button>${trip && (trip.stopovers || []).length ? `<button type="button" data-dstops>${optOpen.stops ? L('Hide stops', 'Halte ausblenden', 'സ്റ്റോപ്പുകൾ മറയ്ക്കുക') : L('All stops', 'Alle Halte', 'എല്ലാ സ്റ്റോപ്പുകളും')}</button>` : ''}<button type="button" data-dwake class="${wake && wake.key === key ? 'on' : ''}">${wake && wake.key === key ? L('Wake-up on ✓', 'Wecker an ✓', 'ഉണർത്തൽ ഓൺ ✓') : L('Wake me', 'Wecken', 'ഉണർത്തുക')}</button></div>
+    ${optOpen.stops && trip ? stopsHtml(trip, leg) : ''}</div>`;
+}
+// returns true when the tap was for the details
+function optClick(e, find, draw) {
+  const card = e.target.closest('[data-opt]'); if (!card) return false;
+  const key = card.dataset.opt, j = find(key); if (!j) return false;
+  if (e.target.closest('[data-dbox]')) {
+    if (e.target.closest('[data-dmap]')) { st.picked = j; st.sel = key; st.manualSel = true; st.userMoved = false; st.fitted = key; render(); drawSelected(true); $('mapBox').scrollIntoView({behavior: 'smooth', block: 'center'}); }
+    else if (e.target.closest('[data-dstops]')) { optOpen.stops = !optOpen.stops; draw(); }
+    else if (e.target.closest('[data-dwake]')) { if (wake && wake.key === key) clearWake(); else setWake(j); draw(); }
+    return true;
+  }
+  if (e.target.closest('button') && !e.target.closest('[data-dtl]')) return false; // Take this one, Undo …
+  const focus = !!e.target.closest('[data-dtl]');
+  optOpen.key = optOpen.key === key ? null : key; optOpen.stops = false;
+  const ids = optOpen.key ? j.legs.filter(l => l.tripId && isTrain(l.line)).map(l => l.tripId) : [];
+  optOpen.load = ids.some(id => !tripCache[id]);
+  draw();
+  if (focus) { const b = [...document.querySelectorAll('[data-opt]')].find(x => x.dataset.opt === key); if (b) b.querySelector('.dtl').focus({preventScroll: true}); }
+  if (ids.length) Promise.allSettled(ids.map(id => loadTrip(st.base || BASES[0], id))).then(() => { if (optOpen.key === key) { optOpen.load = false; draw(); } });
+  return true;
+}
+
 function optionsHtml(p) {
   if (!p.options || p.options.length < 2) return '';
   const mine = jKey(p.j);
@@ -1210,10 +1270,11 @@ function optionsHtml(p) {
     const fit = isNaN(o.at) ? `<span class="bad">${L('No M2 saved after it', 'Kein M2 danach gespeichert', 'ഇതിന് ശേഷം M2 ഇല്ല')}</span>`
       : o.spare >= 0 ? `<span class="ok">${L(`${o.spare} min before shift`, `${o.spare} Min. vor Schicht`, `ഷിഫ്റ്റിന് ${o.spare} മിനിറ്റ് മുമ്പ്`)}</span>`
       : `<span class="bad">${L(`${-o.spare} min late`, `${-o.spare} Min. zu spät`, `${-o.spare} മിനിറ്റ് വൈകും`)}</span>`;
-    return `<div class="opt${o.key === mine ? ' me' : ''}">
+    return `<div class="opt${o.key === mine ? ' me' : ''}" data-opt="${esc(o.key)}">
       <div><b>${esc(tag)}</b> · ${esc(leg && leg.line ? leg.line.name : '')} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)}${jCancelled(o.j) ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''} → ${clock(jArr(o.j))}
       <small>${o.tr ? `${esc(o.tr.line)} ${clock(o.tr.dep)} → ${esc(myStop)} ${clock(o.at)} · ` : ''}${fit}${punctTxt(o.j) ? ` · ${punctTxt(o.j)}` : ''}</small></div>
-      ${o.key === mine && p.pickedOn ? `<button type="button" data-unpick="1">${L('Undo', 'Zurück', 'പഴയപടി')}</button>` : o.key === mine ? '' : `<button type="button" data-pick="${esc(o.key)}">${L("I'm on this train", 'Ich bin in diesem Zug', 'ഞാൻ ഈ ട്രെയിനിലാണ്')}</button>`}
+      ${detailBtn(o.key)}${o.key === mine && p.pickedOn ? `<button type="button" data-unpick="1">${L('Undo', 'Zurück', 'പഴയപടി')}</button>` : o.key === mine ? '' : `<button type="button" data-pick="${esc(o.key)}">${L("I'm on this train", 'Ich bin in diesem Zug', 'ഞാൻ ഈ ട്രെയിനിലാണ്')}</button>`}
+      ${detailHtml(o.j, o.key, false)}
     </div>`;
   }).join('') + '</div>';
 }
@@ -1239,13 +1300,13 @@ function renderHome() {
   const day = new Date(h.endMs).getDate() !== new Date().getDate() ? ` · ${L('tomorrow', 'morgen')}` : '';
   // the bus that fits the chosen train
   const chosen = h.opts && (h.opts.find(x => jKey(x) === st.homePick) || h.opts[0]);
-  const hb = chosen && (st.homePick || st.homeShift) ? busHomeBy(jDep(chosen) - WALK_MIN * 60000) || h.tr : h.tr;
+  const hb = chosen ? homeBus(chosen) : h.tr;
   const m2 = hb ? `<li>${busTag(hb.line)}<span><b>${clock(hb.dep)}</b> ${esc(myStop)}<small>→ ${clock(hb.arr)} Tesla North${noteTxt(hb)}</small></span></li>`
     : `<li>${M2TAG}<span>${L('No shuttle saved for after your shift — add the times in “Edit times”. Trains below assume you reach the station in about 20 min.', 'Kein M2 nach der Schicht gespeichert – Nachmittagszeiten unter „Zeiten bearbeiten“ ergänzen. Die Züge unten gehen von ca. 20 Min. bis zum Bahnhof aus.', 'ഷിഫ്റ്റിന് ശേഷമുള്ള M2 സേവ് ചെയ്തിട്ടില്ല — “സമയങ്ങൾ എഡിറ്റ് ചെയ്യുക”-ൽ ഉച്ചയ്ക്ക് ശേഷമുള്ള സമയങ്ങൾ ചേർക്കുക. താഴെയുള്ള ട്രെയിനുകൾ ഏകദേശം 20 മിനിറ്റിൽ സ്റ്റേഷനിൽ എത്തുമെന്ന് കണക്കാക്കുന്നു.')}</span></li>`;
   const opts = h.error ? `<p>${L('Could not load trains home. Trying again soon.', 'Züge nach Hause nicht ladbar. Neuer Versuch gleich.', 'വീട്ടിലേക്കുള്ള ട്രെയിനുകൾ ലോഡ് ചെയ്യാനായില്ല. ഉടൻ വീണ്ടും ശ്രമിക്കും.')}</p>`
     : (h.opts || []).map((j, k) => { const leg = jMainLeg(j); const walk = extraWalk(); const key = jKey(j); const picked = (st.homePick || jKey(h.opts[0])) === key; const fast = homeFast(h) === key; const lines = j.legs.filter(l => !l.walking).map(l => esc(l.line ? l.line.name : '')).join(' → ');
-      return `<div class="opt${picked ? ' me' : ''}"><div><b>${picked ? L('Your train home', 'Dein Zug nach Hause', 'നിങ്ങളുടെ വീട്ടിലേക്കുള്ള ട്രെയിൻ') : k === 0 ? L('Next', 'Nächster', 'അടുത്തത്') : L('Or', 'Oder', 'അല്ലെങ്കിൽ')}</b> · ${lines} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)} ${esc(j.legs.find(l => !l.walking) && j.legs.find(l => !l.walking).origin.name || '')}${fast ? ` <span class="badge b-fast">${L('Fastest', 'Am schnellsten', 'ഏറ്റവും വേഗം')}</span>` : ''}
-      <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small><small>${trainInfo(leg)}</small></div>${picked ? '' : `<button type="button" data-hpick="${esc(key)}">${L('Take this one', 'Diesen nehmen', 'ഇത് എടുക്കാം')}</button>`}</div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
+      return `<div class="opt${picked ? ' me' : ''}" data-opt="${esc(key)}"><div style="flex-basis:100%"><b>${picked ? L('Your train home', 'Dein Zug nach Hause', 'നിങ്ങളുടെ വീട്ടിലേക്കുള്ള ട്രെയിൻ') : k === 0 ? L('Next', 'Nächster', 'അടുത്തത്') : L('Or', 'Oder', 'അല്ലെങ്കിൽ')}</b> · ${lines} <b>${fmt(leg && leg.plannedDeparture)}</b>${late(leg && leg.departureDelay)} ${esc(j.legs.find(l => !l.walking) && j.legs.find(l => !l.walking).origin.name || '')}${fast ? ` <span class="badge b-fast">${L('Fastest', 'Am schnellsten', 'ഏറ്റവും വേഗം')}</span>` : ''}
+      <small>→ ${clock(jArr(j))} ${esc(homeName())}${walk ? ` · ${L('home', 'zu Hause', 'വീട്ടിൽ')} ~${clock(jArr(j) + walk * 60000)}` : ''}</small><small>${trainInfo(leg)}</small></div>${detailBtn(key)}${picked ? '' : `<button type="button" data-hpick="${esc(key)}">${L('Take this one', 'Diesen nehmen', 'ഇത് എടുക്കാം')}</button>`}${detailHtml(j, key, true)}</div>`; }).join('') || `<p>${L('No trains found after your shift.', 'Keine Züge nach der Schicht gefunden.', 'ഷിഫ്റ്റിന് ശേഷം ട്രെയിനുകൾ കണ്ടെത്തിയില്ല.')}</p>`;
   const endsIn = h.endMs > Date.now() ? ` · ${inTxt(h.endMs)}` : '';
   box.innerHTML = `<div class="plancard"><div class="k">${L('After your shift', 'Nach der Schicht', 'ഷിഫ്റ്റിന് ശേഷം')} · ${L('ends', 'Ende', 'തീരുന്നത്')} ${clock(h.endMs)}${day}${endsIn}</div>
     <div class="big" style="font-size:30px">${L('Home by', 'Zu Hause um', 'വീട്ടിൽ എത്തുന്നത്')} ${(() => { const pj = h.opts && (h.opts.find(j => jKey(j) === st.homePick) || h.opts[0]); return pj ? clock(jArr(pj) + extraWalk() * 60000) : '–'; })()}</div>
@@ -2197,6 +2258,7 @@ $('list').addEventListener('click', e => {
   if (s) { const id = s.dataset.stops; st.open.has(id) ? st.open.delete(id) : st.open.add(id); render(); }
 });
 $('homeplan').addEventListener('click', async e => {
+  if (optClick(e, k => st.home && (st.home.opts || []).find(j => jKey(j) === k), renderHome)) return;
   const pk = e.target.closest('[data-hpick]');
   if (pk) {
     st.homePick = pk.dataset.hpick; st.sel = st.homePick; st.manualSel = true; st.userMoved = false;
@@ -2214,6 +2276,7 @@ $('homeplan').addEventListener('click', async e => {
   }
 });
 $('plan').addEventListener('click', e => {
+  if (optClick(e, k => { const o = st.plan && (st.plan.options || []).find(x => x.key === k); return o && o.j; }, renderPlan)) return;
   if (e.target.id === 'planWhere' && st.plan && st.plan.j) {
     st.sel = jKey(st.plan.j); st.manualSel = true; st.userMoved = false; st.follow = true; render(); drawSelected(true); st.fitted = st.sel;
     $('mapBox').scrollIntoView({behavior: 'smooth', block: 'center'}); goToTrain(); return;

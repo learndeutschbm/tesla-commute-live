@@ -274,7 +274,7 @@ details.fold h2{font-size:18px;margin:0}
 @media (prefers-color-scheme:dark){.leaflet-tile-pane{filter:brightness(.78) saturate(.85)}}
 #trainInfo{background:var(--surf);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:14px;font-weight:700}
 #trainInfo small{display:block;font-weight:500;color:var(--mute);font-size:13px}
-.train{width:106.5px;height:25.5px;transform-origin:48px 13px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.train{position:absolute;left:0;top:0;width:1px;height:1px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
 .train svg{display:block;overflow:visible}
 .train.flip .op{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}.beam{opacity:0}.lamp{opacity:.5}
 .train.go .beam{animation:beam 2.4s ease-in-out infinite}.train.go .lamp{opacity:1}
@@ -935,34 +935,69 @@ function heading(p) {
   const dx = (b[1] - a[1]) * Math.cos(a[0] * Math.PI / 180), dy = b[0] - a[0];
   return dx || dy ? -Math.atan2(dy, dx) * 180 / Math.PI : 0;
 }
-// a two-car train seen from above, in the line's colour
-// two different trains, seen from the side: RE1 = yellow and white with sloped ends, S3 = red box with a vertical front (power rail, so nothing on the roof)
-function trainSvg(col, sbahn) {
+// two different trains, seen from the side: RE1 = ODEG yellow, white and green with sloped ends, S3 = ochre and red box (power rail, so nothing on the roof).
+// Each is five separate cars. Every car stands on the track by itself, so the train bends with the curves.
+const CAR_GAP = 3, carLens = sb => sb ? [36, 32, 32, 32, 36] : [40, 32, 32, 32, 40]; // front to rear
+function trainCars(col, sb) {
   const wheel = x => `<circle cx="${x}" cy="29.6" r="2.7" fill="#20262f" stroke="#c9d0d8" stroke-width=".9"/>`, bogie = x => `<rect x="${x - 1}" y="26.6" width="13" height="2.4" rx="1" fill="#2b323c"/>${wheel(x + 1.5)}${wheel(x + 9.5)}`;
-  const win = (x, w = 6.4, y = 11.6, h = 6.2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="#bfe3f7"/>`;
-  const door = (x, fill) => `<rect x="${x}" y="10.6" width="8" height="14.6" rx=".9" fill="${fill}" stroke="#1b222c" stroke-width=".6"/><path d="M${x + 4} 10.6v14.6" stroke="#1b222c" stroke-width=".6"/><rect x="${x + 1}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/><rect x="${x + 4.9}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/>`;
-  const edge = (...d) => `<g class="body" stroke="#fff" stroke-width="3.2" stroke-linejoin="round">${d.map(x => `<path d="${x}" fill="#fff"/>`).join('')}</g>`;
-  const wrap = x => `<svg viewBox="0 0 142 34" width="106.5" height="25.5" aria-hidden="true">${x}<path d="M131 10.5 141 17l-10 6.5 2.6-6.5z" fill="${col}" stroke="${inkOn(col) === '#fff' ? '#fff' : '#111418'}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
-  const joint = '<rect x="59.5" y="9" width="5" height="16" fill="#2b323c"/>', lamps = (x, y, x2) => `<circle class="lamp" cx="${x}" cy="${y}" r="1.5" fill="#fff3c4" stroke="#1b222c" stroke-width=".4"/><circle cx="${x2}" cy="${y}" r="1.1" fill="#ff3b2f"/>`;
+  const lamp = (x, y) => `<circle class="lamp" cx="${x}" cy="${y}" r="1.5" fill="#fff3c4" stroke="#1b222c" stroke-width=".4"/>`, tail = (x, y) => `<circle cx="${x}" cy="${y}" r="1.1" fill="#ff3b2f"/>`;
   // the operator's name; it is turned back when the train runs to the left, so it always reads the right way round
-  const op = (x, y, txt, size, fill) => `<text class="op" x="${x}" y="${y}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="${size}" fill="${fill}">${txt}</text>`;
-  if (sbahn) {
-    const rear = 'M3.5 6H60.5V26.5H3.5Q1.5 26.5 1.5 24.5V8Q1.5 6 3.5 6Z', front = 'M63.5 6H123.5Q125.5 6 125.5 8V24.5Q125.5 26.5 123.5 26.5H63.5Z';
-    const door3 = x => `<rect x="${x}" y="10.2" width="8" height="15" rx=".8" fill="#d9b45f"/><path d="M${x} 18.200h8v7h-8z" fill="${col}"/><rect x="${x + .9}" y="11.6" width="2.400" height="6.200" rx=".6" fill="#26313e"/><rect x="${x + 4.7}" y="11.6" width="2.400" height="6.200" rx=".6" fill="#26313e"/><path d="M${x + 4} 10.200v15" stroke="#1b222c" stroke-width=".5"/><rect x="${x}" y="10.2" width="8" height="15" rx=".8" fill="none" stroke="#3b2a22" stroke-width=".5"/>`;
-    const win3 = (x, w = 6.4) => `<rect x="${x}" y="11.4" width="${w}" height="6.200" rx=".9" fill="#bfe3f7" stroke="#26313e" stroke-width=".9"/>`;
-    return wrap(`${edge(rear, front)}${[7, 45, 68, 108].map(bogie).join('')}${joint}<clipPath id="s3Body"><path d="${rear}"/><path d="${front}"/></clipPath><path d="${rear}" fill="#d9b45f"/><path d="${front}" fill="#d9b45f"/>
-      <g clip-path="url(#s3Body)"><path d="M0 8.200H130V9.900H0z" fill="#8a1a2b"/><path d="M0 18.200H130V27H0z" fill="${col}"/></g><path d="M4 4.600h55v1.800H4zM65 4.600h58v1.800H65z" fill="#6b6f75"/>
-      ${[4, 21, 37.5, 54].map((x, i) => win3(x, i === 3 ? 5 : 6.4)).join('')}${[66, 82.5, 99, 107].map((x, i) => win3(x, i === 3 ? 5.4 : 6.4)).join('')}
-      ${[11.7, 28.5, 45].map(door3).join('')}${[73.5, 90].map(door3).join('')}
-      <path d="M115.500 7.400H125.5V18.200H118.500Z" fill="#101722"/><path d="M118 9h6.300v7.600h-4.200z" fill="#6fa9c8" opacity=".65"/><rect x="117.500" y="7.700" width="7.400" height="1.300" fill="#ffc21a" opacity=".9"/>${op(24.200, 24.6, 'DB', 5.8, '#fff')}${op(106.500, 24.9, 'DB', 6.8, '#fff')}${lamps(123.4, 21.4, 3.8)}`);
+  const op = (txt, y, size, fill) => `<text class="op" x="16" y="${y}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="${size}" fill="${fill}">${txt}</text>`;
+  const box = n => `M1.500 6.500H${n - 1.5}Q${n} 6.500 ${n} 8V25Q${n} 26.500 ${n - 1.5} 26.500H1.500Q0 26.500 0 25V8Q0 6.500 1.500 6.500Z`;
+  const clip = (id, d, x) => `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${x}</g>`;
+  if (sb) {
+    const och = '#d9b45f', L = carLens(true);
+    const skin = (i, n) => clip('s3c' + i, box(n), `<path d="M0 0H${n}V34H0z" fill="${och}"/><path d="M0 8.200H${n}V9.900H0z" fill="#8a1a2b"/><path d="M0 18.200H${n}V27H0z" fill="${col}"/>`) + `<rect x="1.500" y="4.600" width="${n - 3}" height="2" rx=".6" fill="#6b6f75"/>`;
+    const win = (x, w = 6.4) => `<rect x="${x}" y="11.4" width="${w}" height="6.200" rx=".9" fill="#bfe3f7" stroke="#26313e" stroke-width=".9"/>`;
+    const door = x => `<rect x="${x}" y="10.2" width="8" height="15" rx=".8" fill="${och}"/><path d="M${x} 18.200h8v7h-8z" fill="${col}"/><rect x="${x + .9}" y="11.6" width="2.400" height="6.200" rx=".6" fill="#26313e"/><rect x="${x + 4.7}" y="11.6" width="2.400" height="6.200" rx=".6" fill="#26313e"/><path d="M${x + 4} 10.200v15" stroke="#1b222c" stroke-width=".5"/><rect x="${x}" y="10.2" width="8" height="15" rx=".8" fill="none" stroke="#3b2a22" stroke-width=".5"/>`;
+    const mid = i => bogie(2.5) + bogie(18.5) + skin(i, 32) + win(3) + door(12) + win(22.6);
+    return [
+      [box(36), bogie(3) + bogie(21) + skin(0, 36) + win(3) + door(11.5) + `<path d="M25 7.400H36V18.200H28Z" fill="#101722"/><path d="M27.800 9H34.800V16.600H30.300z" fill="#6fa9c8" opacity=".65"/><rect x="27.500" y="7.700" width="7.400" height="1.300" fill="#ffc21a" opacity=".9"/>${lamp(33.8, 21.4)}`],
+      [box(32), mid(1)],
+      [box(32), bogie(2.5) + bogie(18.5) + skin(2, 32) + [2.2, 9.5, 16.8, 24.1].map(x => win(x, 5.7)).join('') + op('DB', 25.1, 8, '#fff')],
+      [box(32), mid(3)],
+      [box(36), bogie(3) + bogie(21) + skin(4, 36) + win(5) + door(14) + win(25) + tail(2.6, 21.4)]
+    ].map((c, i) => ({d: c[0], x: c[1], n: L[i]}));
   }
-  const rear = 'M13 6.5H60.5V26.5H3.5C1.5 26.5 1 25 1.2 23.2C2 16.5 6.5 9 13 6.5Z', front = 'M63.5 6.5H112C119 7.5 125 15.5 127 22.5C127.7 25 126.5 26.5 124.5 26.5H63.5Z';
-  return wrap(`<path d="M80 5 85 1.2 90 5M81.5 1.2h7" fill="none" stroke="#2b323c" stroke-width="1.3"/>${edge(rear, front)}${[9, 44, 68, 106].map(bogie).join('')}${joint}<clipPath id="reBody"><path d="${rear}"/><path d="${front}"/></clipPath><path d="${rear}" fill="#fff"/><path d="${front}" fill="#fff"/>
-    <g clip-path="url(#reBody)" fill="${col}"><path d="M0 0H18L12.6 10V20L17 27H0zM98 27L107.500 0H130V27z"/><path d="M15 24.300H60.5V27H17zM63.5 24.300H99L98 27H63.5z" fill="#00843d"/></g><path d="${rear}" fill="none" stroke="#2b323c" stroke-width=".9"/><path d="${front}" fill="none" stroke="#2b323c" stroke-width=".9"/>
-    <path d="M16 4.6h43v2.6H12zM65 4.6h46l3 2.6H65z" fill="#8d98a5"/><path d="M13.5 10.4H60.5v8.6H13.5zM63.5 10.4H104v8.6H63.5z" fill="#17202b"/>
-    
-    ${[14.8, 31, 38.3, 54].map((x, i) => win(x, i === 3 ? 5.4 : 6.4)).join('')}${[65, 82.5, 90, 97].map(x => win(x)).join('')}${door(22, col)}${door(45.5, col)}${door(73, col)}
-    <path d="M11 10.6V19H4.6C5.8 15.6 8 12.4 11 10.6Z" fill="#101722"/><path d="M108.5 9.2H113.5C118 10.8 121.5 15 123.5 19H110Q108.5 19 108.500 17.500Z" fill="#101722"/><path d="M111 10.6h2.4c2.6 1.2 4.6 3.2 6 5.4z" fill="#6fa9c8" opacity=".75"/>${op(37.8, 23.6, 'ODEG', 5, '#00642e')}${op(90, 23.8, 'ODEG', 6, '#00642e')}${lamps(124.2, 21, 3.4)}`);
+  const gr = '#00843d', L = carLens(false), front = 'M1 6.500H25C32 7.500 38 15.500 40 22.500C40.700 25 39.500 26.500 37.500 26.500H1Q0 26.500 0 25.500V7.500Q0 6.500 1 6.500Z', rear = 'M13 6.500H39Q40 6.500 40 7.500V25.500Q40 26.500 39 26.500H3.500C1.500 26.500 1 25 1.200 23.200C2 16.500 6.500 9 13 6.500Z';
+  const skin = (i, d, n, x, a, z) => clip('rec' + i, d, `<path d="M0 0H42V34H0z" fill="#fff"/><path d="M0 24.300H42V27H0z" fill="${gr}"/>${x}`) + `<path d="${d}" fill="none" stroke="#2b323c" stroke-width=".9"/><path d="M${a} 10.400H${z}V19H${a}z" fill="#17202b"/>`;
+  const roof = (a, z) => `<path d="M${a} 4.600H${z}V7H${a}z" fill="#8d98a5"/>`;
+  const win = (x, w = 6.4) => `<rect x="${x}" y="11.6" width="${w}" height="6.2" rx="1" fill="#bfe3f7"/>`;
+  const door = x => `<rect x="${x}" y="10.6" width="8" height="14.6" rx=".9" fill="${col}" stroke="#1b222c" stroke-width=".6"/><path d="M${x + 4} 10.6v14.6" stroke="#1b222c" stroke-width=".6"/><rect x="${x + 1}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/><rect x="${x + 4.9}" y="12" width="2.1" height="6" rx=".5" fill="#26313e"/>`;
+  const mid = (i, x = '') => x + roof(1.5, 30.5) + bogie(2.5) + bogie(18.5) + skin(i, box(32), 32, '', 0, 32) + win(3) + door(12) + win(22.6);
+  return [
+    [front, roof(1.5, 24) + bogie(2.5) + bogie(19) + skin(0, front, 40, `<path d="M11 27L20.500 0H43V27z" fill="${col}"/>`, 0, 17) + win(2.5) + win(10) + `<path d="M21.500 9.200H26.500C31 10.800 34.500 15 36.500 19H23Q21.500 19 21.500 17.500Z" fill="#101722"/><path d="M24 10.600h2.400c2.600 1.200 4.600 3.200 6 5.400z" fill="#6fa9c8" opacity=".75"/>${lamp(37.2, 21)}`],
+    [box(32), mid(1, '<path d="M11 5 16 1.200 21 5M12.500 1.200h7" fill="none" stroke="#2b323c" stroke-width="1.3"/>')],
+    [box(32), roof(1.5, 30.5) + bogie(2.5) + bogie(18.5) + skin(2, box(32), 32, '', 0, 32) + [2, 9.4, 16.8, 24.2].map(x => win(x, 5.8)).join('') + op('ODEG', 24, 7, '#00642e')],
+    [box(32), mid(3)],
+    [rear, roof(14, 38.5) + bogie(9) + bogie(25.5) + skin(4, rear, 40, `<path d="M0 0H18L12.600 10V20L17 27H0z" fill="${col}"/>`, 13.5, 40) + win(14.8) + door(22.4) + win(31.8) + `<path d="M11 10.600V19H4.600C5.800 15.600 8 12.400 11 10.600Z" fill="#101722"/>${tail(3.4, 21)}`]
+  ].map((c, i) => ({d: c[0], x: c[1], n: L[i]}));
+}
+// white edges first, then the dark bellows between the cars, then the cars; poseTrain() puts every part in its place
+function trainSvg(col, sb) {
+  const c = trainCars(col, sb);
+  return `<svg width="1" height="1" aria-hidden="true"><path class="bel" fill="none" stroke="#fff" stroke-linejoin="round"/>${c.map((o, i) => `<g class="body" data-car="${i}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><path d="${o.d}" fill="#fff"/></g>`).join('')}<path class="bel" fill="none" stroke="#2b323c" stroke-linejoin="round"/>${c.map((o, i) => `<g data-car="${i}">${o.x}</g>`).join('')}<path class="tip" d="M0-6.500 10 0 0 6.500 2.600 0z" fill="${col}" stroke="${inkOn(col) === '#fff' ? '#fff' : '#111418'}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+}
+// where every car stands, in screen pixels from the train's middle. The joints between the cars lie on the track.
+function trainShape(p, line) {
+  const sb = /^S/.test((line && line.name) || ''), k = trainK() * CAR_K, L = carLens(sb).map(n => (n + CAR_GAP) * k), z = map.getZoom(), pr = ll => map.project(LL().latLng(ll[0], ll[1]), z), c = pr(p.ll);
+  const tr = track(line), end = tr.d[tr.d.length - 1], mpp = 40075016.7 * Math.cos(p.ll[0] * Math.PI / 180) / (256 * 2 ** z), h = heading(p) * Math.PI / 180;
+  // the track, d pixels ahead of the middle (behind when negative); straight on where the known track stops
+  const at = d => {
+    if (p.m == null) return [Math.cos(h) * d, Math.sin(h) * d];
+    const m = p.m + d * mpp * p.w, q = Math.max(0, Math.min(end, m)), a = pr(atMetre(tr, q)), o = [a.x - c.x, a.y - c.y];
+    if (q === m) return o;
+    const b = pr(atMetre(tr, q ? q - 200 : 200)), l = Math.hypot(a.x - b.x, a.y - b.y) || 1, over = Math.abs(m - q) / mpp;
+    return [o[0] + (a.x - b.x) / l * over, o[1] + (a.y - b.y) / l * over];
+  };
+  // the next joint: the first place on the track one car length away from this one
+  const step = (from, d, len, w) => { const u = len / 24; let e = d + w * len * .96, q = at(e), n = 0; while (Math.hypot(q[0] - from[0], q[1] - from[1]) < len && n++ < 90) { e += w * u; q = at(e); } return [q, e]; };
+  const J = []; // joints from the front to the rear
+  let [q, e] = step([0, 0], 0, L[2] / 2, 1); J.unshift(q); for (const i of [1, 0]) { [q, e] = step(q, e, L[i], 1); J.unshift(q); }
+  const tip = step(q, e, 8 * k, 1)[0];
+  [q, e] = step([0, 0], 0, L[2] / 2, -1); J.push(q); for (const i of [3, 4]) { [q, e] = step(q, e, L[i], -1); J.push(q); }
+  const ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  return {k, sb, J, flip: J[0][0] < J[5][0], cars: L.map((n, i) => ({x: (J[i][0] + J[i + 1][0]) / 2, y: (J[i][1] + J[i + 1][1]) / 2, a: ang(J[i + 1], J[i])})), tip: {x: J[0][0], y: J[0][1], a: ang(J[0], tip)}};
 }
 // the train's size follows the map: small for the whole route, close to its real length once you see the platforms
 const TRAIN_Z = [[9, .46], [10, .5], [11, .54], [12, .6], [13, .7], [14, .88], [15, 1.2], [16, 1.65], [17, 2.2], [18, 2.7]];
@@ -971,12 +1006,19 @@ function trainK() {
   for (let i = 1; i < T.length; i++) if (z <= T[i][0]) { const [a, x] = T[i - 1], [b, y] = T[i]; return x + (y - x) * (z - a) / (b - a); }
   return T[T.length - 1][1];
 }
+const CAR_K = .62; // drawing units to pixels at size 1
 const arrowK = () => Math.min(1.3, Math.max(.7, .5 + trainK() * .4)); // the round arrows of the other trains
-function poseTrain(p) {
+function poseTrain(p, line) {
   const el = trainM && trainM.getElement && trainM.getElement(), t0 = el && el.querySelector('.train');
-  if (!t0) return;
-  // seen from the side: turn it with the track, and mirror it when it runs to the left so it never hangs upside down
-  const a = heading(p); t0.style.transform = `rotate(${a.toFixed(1)}deg) scale(${trainK().toFixed(2)},${(Math.cos(a * Math.PI / 180) < 0 ? -trainK() : trainK()).toFixed(2)})`; t0.classList.toggle('go', p.moving); t0.classList.toggle('flip', Math.cos(a * Math.PI / 180) < 0);
+  if (!t0 || !p) return;
+  // seen from the side: mirrored when it runs to the left, so it never hangs upside down
+  const h = trainShape(p, line), f = v => v.toFixed(2), N = carLens(h.sb), v = h.flip ? -h.k : h.k;
+  for (const g of t0.querySelectorAll('[data-car]')) { const i = +g.dataset.car, c = h.cars[i]; g.setAttribute('transform', `translate(${f(c.x)} ${f(c.y)}) rotate(${f(c.a)}) scale(${h.k.toFixed(4)} ${v.toFixed(4)}) translate(${-N[i] / 2} -17)`); }
+  // the bellows follow the bend between two cars
+  const w = 4.5 * h.k, bel = [1, 2, 3, 4].map(i => { const q = h.J[i], u = c => { const l = Math.hypot(c.x - q[0], c.y - q[1]) || 1; return `${f(q[0] + (c.x - q[0]) / l * w)} ${f(q[1] + (c.y - q[1]) / l * w)}`; }; return `M${u(h.cars[i - 1])}L${f(q[0])} ${f(q[1])}L${u(h.cars[i])}`; }).join('');
+  t0.querySelectorAll('.bel').forEach((b, i) => { b.setAttribute('d', bel); b.setAttribute('stroke-width', f((i ? 16 : 17.5) * h.k)); });
+  t0.querySelector('.tip').setAttribute('transform', `translate(${f(h.tip.x)} ${f(h.tip.y)}) rotate(${f(h.tip.a)}) scale(${h.k.toFixed(4)}) translate(3.5 0)`);
+  t0.classList.toggle('go', p.moving); t0.classList.toggle('flip', h.flip);
 }
 
 function delayBadge(sec, cancelled) {
@@ -1809,7 +1851,7 @@ function initMap() {
   for (const ev of ['pointerdown', 'pointermove', 'touchmove', 'pointerup']) $('map').addEventListener(ev, dn, {passive: true});
   for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('map').addEventListener(ev, mine, {passive: true});
   const near = () => $('map').classList.toggle('far', map.getZoom() < 12);
-  map.on('zoomend', () => { near(); const it = selItem(), p = it && it.trip && trainPose(it.trip); if (p && trainM) { trainM.setLatLng(p.ll); poseTrain(p); } }); map.on('moveend', () => drawOthers(true)); near();
+  map.on('zoomend', () => { near(); const it = selItem(), p = it && it.trip && trainPose(it.trip); if (p && trainM) { trainM.setLatLng(p.ll); poseTrain(p, it.leg.line); } }); map.on('moveend', () => drawOthers(true)); near();
   L_base = window.L.layerGroup().addTo(map); drawBase();
   L_route = window.L.layerGroup().addTo(map);
   L_keys = window.L.layerGroup().addTo(map);
@@ -2022,9 +2064,9 @@ function layoutMap(item, trains) {
   // 1) my train: its body is several boxes along the way it points
   const sel = trains.find(o => o.sel), all = trains.map(o => ({o, q: pt(o.p.ll)}));
   if (sel) {
-    const m = all.find(x => x.o === sel), a = heading(sel.p) * Math.PI / 180; m.own = {b: [], r: 16 * trainK()};
-    const z = trainK();
-    for (let k = -40; k <= 52; k += 6) m.own.b.push(boxAt(m.q[0] + Math.cos(a) * k * z, m.q[1] + Math.sin(a) * k * z, 25 * z, 25 * z));
+    const m = all.find(x => x.o === sel), h = trainShape(sel.p, sel.leg.line), w = 34 * h.k, N = carLens(h.sb); m.own = {b: [], r: 21 * h.k};
+    h.cars.forEach((c, i) => { const n = N[i] / 2 * h.k, a = c.a * Math.PI / 180; for (let d = -n + w * .2; d <= n; d += w * .24) m.own.b.push(boxAt(m.q[0] + c.x + Math.cos(a) * d, m.q[1] + c.y + Math.sin(a) * d, w, w)); });
+    { const a = h.tip.a * Math.PI / 180, d = 9 * h.k; m.own.b.push(boxAt(m.q[0] + h.tip.x + Math.cos(a) * d, m.q[1] + h.tip.y + Math.sin(a) * d, 15 * h.k, 15 * h.k)); }
     solid.push(...m.own.b);
   }
   // 2) the other trains
@@ -2171,8 +2213,8 @@ function drawSel(fit) {
   s.filter((x, i) => i < g.a || i > g.z).forEach(x => LL().circleMarker([x.stop.location.latitude, x.stop.location.longitude], {radius: 3, color: col, weight: 2, opacity: .6, fillColor: '#fff', fillOpacity: 1})
     .bindTooltip(`${esc(x.stop.name)} · ${fmt(x.plannedDeparture || x.plannedArrival)}${x.departureDelay > 59 ? ' +' + Math.round(x.departureDelay / 60) : ''}`).addTo(L_route));
   const ll = trainLatLng(item.trip);
-  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line), /^S/.test(item.leg.line.name || ''))}</div>`, iconSize: [106, 26], iconAnchor: [48, 13]}), zIndexOffset: 1000}).addTo(map);
-  if (ll) poseTrain(trainPose(item.trip));
+  if (ll) trainM = LL().marker(ll, {icon: LL().divIcon({className: '', html: `<div class="train">${trainSvg(productColor(item.leg.line), /^S/.test(item.leg.line.name || ''))}</div>`, iconSize: [0, 0], iconAnchor: [0, 0]}), zIndexOffset: 1000}).addTo(map);
+  if (ll) poseTrain(trainPose(item.trip), item.leg.line);
   showTrainInfo(item);
   if (fit && pts.length) {
     const seg = g.list.map(o => o.ll);
@@ -3076,7 +3118,7 @@ setInterval(() => {
   for (const x of others) { const q = trainPose(x.o.trip); if (q) x.m.setLatLng(q.ll); }
   const it = selItem(), p = it && trainPose(it.trip);
   if (!p || !trainM) return;
-  trainM.setLatLng(p.ll); poseTrain(p); tick++;
+  trainM.setLatLng(p.ll); poseTrain(p, it.leg.line); tick++;
   // trains move, so give the labels their free places again (not while a finger is on the map)
   if (tick % (map.getZoom() >= 12 ? 1 : 3) === 0 && Date.now() - (st.touch || 0) > 1500 && !map._animatingZoom) drawOthers(true);
   if (tick % 5) return;

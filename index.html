@@ -1253,7 +1253,7 @@ const dayMs = (day, h, m) => { const b = new Date(); return new Date(b.getFullYe
 
 function m2Trips() {
   const out = [];
-  for (let day = -1; day <= 8; day++) for (const hm of parseTimes(m2Times)) {
+  for (let day = -1; day <= 15; day++) for (const hm of parseTimes(m2Times)) {
     const [h, m] = hm.split(':').map(Number), t0 = dayMs(day, h, m);
     out.push({hm, t0, stops: M2_STOPS.map(([name, off]) => ({name, t: t0 + off * 60000}))});
   }
@@ -1275,7 +1275,7 @@ function connsRaw(dir) {
   if (hasTT()) {
     const wd = parseTT(dir === 'work' ? ttWork : ttHome), we = parseTT(dir === 'work' ? ttWorkWe : ttHomeWe), ho = parseTT(dir === 'work' ? ttWorkHo : ttHomeHo);
     const day0 = new Date(), dt = n => new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + n);
-    for (let day = -1; day <= 8; day++) for (const r of (ho.length && isHoliday(dt(day)) ? ho : isWeekendDay(day) && we.length ? we : wd)) {
+    for (let day = -1; day <= 15; day++) for (const r of (ho.length && isHoliday(dt(day)) ? ho : isWeekendDay(day) && we.length ? we : wd)) {
       const dep = dayMs(day, ...r.d); let arr = dayMs(day, ...r.a); if (arr < dep) arr += 86400000;
       out.push({dep, arr, line: r.line, note: r.note});
     }
@@ -1463,7 +1463,7 @@ async function buildPlan(base, S, force) {
   const walkHome = extraWalk();
   const leaveBy = jDep(j) - walkHome * 60000;
   const caught = busAfter(jArr(j));
-  const missesBus = !pickedOn && !late1 && (!caught || caught.arr > target); // live delay breaks the M2 connection
+  const missesBus = !!tr && !pickedOn && !late1 && (!caught || caught.arr > target); // live delay breaks the M2 connection
   const broken = jCancelled(j) || jDelayMin(j) >= DISRUPT_MIN || missesBus;
   const leg = jMainLeg(j);
   return {shiftMs, tr: busAfter(jArr(j)) || (late1 ? null : tr), needArr, j, leaveBy, broken, missesBus, earlier: earlier && !pickedOn && !late1, pickedOn, late1, options, key: `${shiftMs}|${leg ? leg.tripId || leg.plannedDeparture : jDep(j)}`};
@@ -1634,7 +1634,7 @@ function renderPlan() {
   if (p.error || p.none) { box.innerHTML = `<div class="plancard"><div class="k">${shiftTxt}</div><p>${L('Could not find a train for this shift yet. Try again in a moment.', 'Noch kein Zug für diese Schicht gefunden. Gleich erneut versuchen.')}</p></div>`; return; }
   const j = p.j, tr = p.tr;
   const steps = [];
-  if (!st.fromMe && cfg.homeWalk) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(0, cfg.homeWalk * 60000)} ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
+  if (extraWalk()) steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(0, extraWalk() * 60000)} ${L('to', 'zu')} ${esc(homeName())}</span></li>`);
   for (const l of j.legs) {
     if (l.walking) { steps.push(`<li><span class="ln" style="background:#6b7280">${L('Walk', 'Fußweg')}</span><span>${dur(t(l.departure), t(l.arrival))} ${L('to', 'nach')} ${esc(l.destination && l.destination.name)}</span></li>`); continue; }
     steps.push(`<li><span class="ln" style="${lnStyle(l.line)}">${esc(l.line && l.line.name)}</span><span><b>${fmt(l.plannedDeparture)}</b>${late(l.departureDelay)} ${esc(l.origin && l.origin.name)}${l.cancelled ? ` <span class="badge b-bad">${L('Cancelled', 'Fällt aus')}</span>` : ''}<small>→ ${fmt(l.plannedArrival)}${late(l.arrivalDelay)} ${esc(l.destination && l.destination.name)}</small><small>${trainInfo(l)}</small></span></li>`);
@@ -2803,7 +2803,7 @@ $('pushTest').addEventListener('click', async () => {
 /* ================= settings ================= */
 function fillSettings() {
   $('lang').value = lang;
-  $('homeWalk').value = cfg.homeWalk;
+  { const a = !!(cfg.home && cfg.home.address); $('homeWalk').disabled = a; $('homeWalk').value = a ? '' : cfg.homeWalk; $('homeWalk').placeholder = a ? L('Worked out from your address', 'Wird aus deiner Adresse berechnet', 'വിലാസത്തിൽ നിന്ന് കണക്കാക്കുന്നു') : ''; }
   $('shift').value = cfg.shift;
   $('shiftEnd').value = cfg.shiftEnd;
   $('early').value = cfg.early;

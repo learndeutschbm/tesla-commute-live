@@ -1,5 +1,5 @@
 // App shell cache. Live train data is never cached: it always comes from the network.
-const CACHE = 'tesla-commute-v44';
+const CACHE = 'tesla-commute-v45';
 const SHELL = ['./', './index.html', './?go=work', './?go=home', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
